@@ -4,6 +4,7 @@ import { AGENTS, POOL_FEE_PCT, RAMPS, TW_FEE_PCT, rampServes, type Origin, type 
 import { referenceRate, type Reference } from "./reflector.ts";
 import * as chain from "./chain.ts";
 import * as tw from "./tw.ts";
+import { keypairSigner, type Signer } from "./tw.ts";
 
 export type RouteKind = "p2p" | "p2p_pool" | "ramp";
 
@@ -144,7 +145,10 @@ export type OrderRun = {
   reference: Reference;
   escrow?: string;
   escrowMode: "trustless-work" | "simulated" | "ramp";
-  status: "running" | "completed" | "failed";
+  wallet: "demo" | "external";
+  outcome: "complete" | "default";
+  status: "running" | "awaiting_signature" | "completed" | "defaulted" | "failed";
+  pending?: { label: string; xdr: string };
   fee?: number;
   steps: Step[];
   error?: string;
@@ -152,6 +156,32 @@ export type OrderRun = {
 };
 
 export const runs = new Map<string, OrderRun>();
+const waiting = new Map<string, (signedXdr: string) => void>();
+
+/** The user's wallet signs in the app: the order waits until the signed XDR comes back. */
+function externalSigner(run: OrderRun): Signer {
+  return {
+    address: run.user,
+    sign: (xdrToSign, label) =>
+      new Promise<string>((resolve) => {
+        run.pending = { label, xdr: xdrToSign };
+        run.status = "awaiting_signature";
+        log(run, `waiting for the user's wallet: ${label}`);
+        waiting.set(run.id, (signed) => {
+          run.pending = undefined;
+          run.status = "running";
+          resolve(signed);
+        });
+      }),
+  };
+}
+
+export function submitSignature(id: string, signedXdr: string) {
+  const resolve = waiting.get(id);
+  if (!resolve) throw new Error("this order is not waiting for a signature");
+  waiting.delete(id);
+  resolve(signedXdr);
+}
 
 function log(run: OrderRun, step: string, hash?: string, note?: string) {
   run.steps.push({
@@ -171,20 +201,29 @@ const EVIDENCE: Record<Corridor, string> = {
 };
 
 /** Starts an order on the best route and runs it to completion in the background. */
-export async function startOrder(corridor: Corridor, side: Side, usdc: number): Promise<OrderRun> {
+export async function startOrder(
+  corridor: Corridor,
+  side: Side,
+  usdc: number,
+  opts: { user?: string; outcome?: "complete" | "default" } = {},
+): Promise<OrderRun> {
   const q = await quote(corridor, side, usdc);
   if (!q.best) throw new Error(`No route available for ${usdc} USDC ${side} in ${corridor}`);
-  const user = WALLETS.user;
-  if (!WALLETS.router || !user) throw new Error("Demo wallets missing: run scripts/export-demo-keys.sh");
+  if (!WALLETS.router || !WALLETS.user) throw new Error("Demo wallets missing: run npm run setup");
+  const user = opts.user ?? WALLETS.user.publicKey();
+  const outcome = opts.outcome ?? "complete";
+  if (outcome === "default" && q.best.kind !== "p2p_pool") throw new Error("Only pool-funded orders can default");
   const run: OrderRun = {
     id: randomUUID().slice(0, 8),
     corridor,
     side,
     usdc,
-    user: user.publicKey(),
+    user,
     route: q.best,
     reference: q.reference,
     escrowMode: q.best.kind === "ramp" ? "ramp" : tw.twEnabled() ? "trustless-work" : "simulated",
+    wallet: user === WALLETS.user.publicKey() ? "demo" : "external",
+    outcome,
     status: "running",
     steps: [],
     createdAt: new Date().toISOString(),
@@ -206,10 +245,10 @@ export async function startOrder(corridor: Corridor, side: Side, usdc: number): 
 
 async function execute(run: OrderRun) {
   const router = WALLETS.router!;
-  const user = WALLETS.user!;
+  const user: Signer = run.wallet === "demo" ? keypairSigner(WALLETS.user!) : externalSigner(run);
   const r = run.route;
   const base = {
-    user: user.publicKey(),
+    user: run.user,
     corridor: run.corridor,
     side: run.side,
     usdc: run.usdc,
@@ -229,17 +268,18 @@ async function execute(run: OrderRun) {
     return;
   }
 
-  const agent = WALLETS.agents[run.corridor]!;
+  const agentKp = WALLETS.agents[run.corridor]!;
+  const agent = keypairSigner(agentKp);
   const payer = run.side === "onramp" ? agent : user;
   const payee = run.side === "onramp" ? user : agent;
   const source: chain.SourceArg =
-    r.kind === "p2p_pool" ? { kind: "P2pPool", agent: agent.publicKey() } : { kind: "P2p", agent: agent.publicKey() };
+    r.kind === "p2p_pool" ? { kind: "P2pPool", agent: agentKp.publicKey() } : { kind: "P2p", agent: agentKp.publicKey() };
 
   if (run.escrowMode === "trustless-work") {
     const d = await tw.deployEscrow({
       router,
-      payer: payer.publicKey(),
-      payee: payee.publicKey(),
+      payer: payer.address,
+      payee: payee.address,
       amount: run.usdc,
       engagementId: `truway-bridge-${run.id}`,
       title: `Truway Bridge ${run.side} ${run.usdc} USDC ${run.corridor}`,
@@ -271,6 +311,13 @@ async function execute(run: OrderRun) {
     log(run, `fiat sent, evidence "${evidence}" (simulated)`);
   }
 
+  if (run.outcome === "default") {
+    const d = await chain.defaultOrder(router, o.id);
+    const loss = chain.fromUnits(d.result as bigint);
+    log(run, `agent did not repay: bond slashed to cover the pool, pool loss ${loss} USDC`, d.hash);
+    run.status = "defaulted";
+    return;
+  }
   const c = await chain.completeOrder(router, o.id);
   run.fee = r.kind === "p2p_pool" ? Number(chain.fromUnits(c.result as bigint)) : 0;
   log(
