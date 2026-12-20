@@ -244,7 +244,7 @@ function Swap({ t, lang }: { t: Strings; lang: Lang }) {
           <div className="best">
             <div className="best-k">{t.bestRoute}</div>
             <div className="best-v">
-              <b>{t[`kind_${best.kind}` as const]}</b> · {best.providerName} · {best.rails} · ~{best.etaMin} min
+              <b>{t[`kind_${best.kind}` as const]}</b> · <span>{best.providerName}</span> · <span>{best.rails}</span> · <span>~{best.etaMin} min</span>
             </div>
             <div className="best-r">{explain(best, lang)}</div>
           </div>
@@ -359,7 +359,7 @@ function RoutesTable({ t, quote }: { t: Strings; quote: Quote }) {
               <div className="muted small">{r.providerName}{!r.available && ` · ${t.unavailable}`}</div>
             </td>
             <td>{fmt(r.rate)}</td>
-            <td>{fmt(r.costPct, 2)} %</td>
+            <td>{fmt(r.costPct, 2)}%</td>
             <td>{r.etaMin} min</td>
             <td>
               <span className={`badge ${r.origin}`}>{t[`origin_${r.origin}` as const]}</span>
@@ -461,7 +461,7 @@ function LiveStrip({ lang }: { lang: Lang }) {
   const cells: [string, string][] = [
     [es ? "Liquidez del pool" : "Pool liquidity", pool ? `${fmt(pool.liquidity, 0)} USDC` : "…"],
     [es ? "Valor de la cuota" : "Share value", pool ? fmt(pool.shareValue, 4) : "…"],
-    [es ? "Blend USDC hoy" : "Blend USDC today", blend?.aprPct != null ? `${fmt(blend.aprPct)} % APR` : "…"],
+    [es ? "Blend hoy" : "Blend APR", blend?.aprPct != null ? `${fmt(blend.aprPct)}% APR` : "…"],
   ];
   return (
     <div className="live">
@@ -565,7 +565,7 @@ function Dashboard({ t, lang, info }: { t: Strings; lang: Lang; info: { router: 
                 <span className={`badge ${s.status === "active" ? "published" : "estimate"}`}>{s.status}</span>
               </div>
               <div className={`yield-apr${s.status === "active" ? "" : " muted"}`}>
-                {s.status !== "active" || s.aprPct === null ? (lang === "es" ? "En pausa" : "Paused") : `${fmt(s.aprPct)} %`}
+                {s.status !== "active" || s.aprPct === null ? (lang === "es" ? "En pausa" : "Paused") : `${fmt(s.aprPct)}%`}
               </div>
               <div className="muted small">TVL {fmt(s.tvlUsdc, 0)} USDC</div>
               <div className="muted small">{s.detail}</div>
@@ -629,7 +629,7 @@ function Dashboard({ t, lang, info }: { t: Strings; lang: Lang; info: { router: 
                 </td>
                 <td>{r.corridors.join(" · ")}</td>
                 <td className="muted small">{[...new Set(Object.values(r.rails))].join(" · ")}</td>
-                <td>{fmt(r.feePct, 2)} %</td>
+                <td>{fmt(r.feePct, 2)}%</td>
                 <td>
                   <span className={`badge ${r.origin}`}>{t[`origin_${r.origin}` as "origin_published"] ?? r.origin}</span>
                 </td>
@@ -683,7 +683,7 @@ function Developers({ t, info }: { t: Strings; info: { router: string } | null }
     <div className="dash">
       <section className="card">
         <h2>{t.apiTitle}</h2>
-        <p>{t.apiIntro}</p>
+        <p className="muted intro">{t.apiIntro}</p>
         <pre>{curlQuote}</pre>
         <pre>{curlOrder}</pre>
         <table className="tbl">
@@ -698,7 +698,7 @@ function Developers({ t, info }: { t: Strings; info: { router: string } | null }
             ].map(([m, p, d]) => (
               <tr key={p}>
                 <td>
-                  <span className="badge simulated">{m}</span>
+                  <span className={`method ${m}`}>{m}</span>
                 </td>
                 <td>
                   <code>{p}</code>

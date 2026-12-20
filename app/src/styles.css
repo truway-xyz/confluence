@@ -152,3 +152,14 @@ pre { background: #2b2622; color: #f5efe7; padding: 14px; border-radius: 12px; o
   .chip { padding: 8px 6px; text-align: center; }
   .live { grid-template-columns: 1fr 1fr 1fr; }
 }
+.tagline { max-width: 760px; text-wrap: pretty; }
+.grid-swap { align-items: stretch; }
+.grid-swap > .card:last-child { display: flex; flex-direction: column; }
+.grid-swap > .card:last-child .how { flex: 1; align-content: space-between; }
+.best-v { overflow-wrap: normal; }
+.intro { font-size: 14px; line-height: 1.55; }
+.tbl td:nth-child(1):has(.method) { width: 64px; }
+.tbl td:nth-child(2):has(code) { width: 240px; white-space: nowrap; }
+.method { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--sand); color: var(--muted); }
+.method.POST { background: var(--accent-soft); color: #1f78c8; }
+.card code { font-size: 12.5px; }
