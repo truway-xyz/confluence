@@ -30,6 +30,23 @@ const AVATAR = [
   "background:#1E42D8;color:#FFFFFF",
   "background:#0B1F77;color:#D9E5FE",
 ];
+// Official logos, loaded from each service's own domain icon. Unknown domain → initial in Truway blues.
+const DOMAIN = { bitso: "bitso.com", blindpay: "blindpay.com", moneygram: "moneygram.com" };
+const logoUrl = (d) => `https://www.google.com/s2/favicons?domain=${d}&sz=128`;
+function serviceLogo(name, fallback) {
+  const d = DOMAIN[String(name).toLowerCase().replace(/[^a-z]/g, "")];
+  if (!d) return fallback;
+  return `<img class="logo-img" src="${logoUrl(d)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(this.dataset.fb))" data-fb='${fallback.replace(/'/g, "&#39;")}' />`;
+}
+const INITIAL = (n) => `<span style="font:800 18px var(--display);color:#1E42D8">${esc(String(n)[0] || "?")}</span>`;
+const POWERED = [
+  ["Stellar", "stellar.org"], ["Soroban", "stellar.org"], ["Reflector", "reflector.network"], ["Trustless Work", "trustlesswork.com"],
+];
+function renderPowered() {
+  $("#powered").innerHTML = `<span class="lbl">Con tecnología de</span>` +
+    POWERED.map(([n, d]) => `<span class="svc"><img src="${logoUrl(d)}" alt="" />${n}</span>`).join("");
+}
+
 const STATUS = { running: "En curso", completed: "Completada", failed: "Falló" };
 
 const state = { side: "onramp", corridor: "VES", usdc: 100, quote: null };
@@ -178,7 +195,7 @@ function renderQuote(q) {
           const isBest = b && r.provider === b.provider && r.kind === b.kind;
           return `
       <div class="route ${isBest ? "best" : ""} ${r.available ? "" : "off"}">
-        <div class="r-icon ${r.kind}" aria-hidden="true">${KICON[r.kind] || "•"}</div>
+        <div class="r-icon ${r.kind}" aria-hidden="true">${r.kind === "ramp" ? serviceLogo(r.providerName, INITIAL(r.providerName)) : KICON[r.kind] || "•"}</div>
         <div class="r-main">
           <div class="r-head">
             <div><span class="r-name">${esc(r.providerName)}</span><span class="r-kind">${KIND[r.kind] || r.kind}</span></div>
@@ -305,7 +322,7 @@ async function loadAgents() {
         (r, i) => `
       <div class="tile">
         <div class="t-head">
-          <div class="avatar ramp" aria-hidden="true">${KICON.ramp}</div><div hidden>${esc(r.name[0])}</div>
+          <div class="avatar ramp" aria-hidden="true">${serviceLogo(r.name, INITIAL(r.name))}</div><div hidden>${esc(r.name[0])}</div>
           <div><div class="t-name">${esc(r.name)}</div><div class="t-sub">${r.corridors.map((c) => `${FLAG[c] || ""} ${c}`).join("  ")} · ${r.sides.map((s) => (s === "onramp" ? "entrada" : "salida")).join(" y ")}</div></div>
         </div>
         <div class="t-stats">
@@ -351,4 +368,5 @@ async function loadPool() {
 
 loadStatus();
 loadTicker();
+renderPowered();
 refreshQuote();
