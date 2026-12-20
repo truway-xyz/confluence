@@ -59,7 +59,23 @@ async function api(path, opts) {
 }
 
 // ---------------------------------------------------------------- navigation
+function stageFit() {
+  const v = document.querySelector(".view.active");
+  const first = v && v.querySelector(".stage, .hero-title");
+  const h = first ? first.getBoundingClientRect().bottom + window.scrollY : 520;
+  document.documentElement.style.setProperty("--stage-h", `${Math.round(h)}px`);
+}
+const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add("in")), { threshold: 0.12 });
+function observe() { $$(".reveal:not(.in)").forEach((el) => io.observe(el)); }
+window.addEventListener("resize", stageFit);
+window.addEventListener("scroll", () => document.body.classList.toggle("scrolled", window.scrollY > 40), { passive: true });
+window.addEventListener("pointermove", (e) => {
+  document.documentElement.style.setProperty("--mx", `${e.clientX}px`);
+  document.documentElement.style.setProperty("--my", `${e.clientY + window.scrollY}px`);
+});
 function show(view) {
+  document.body.dataset.view = view;
+  requestAnimationFrame(() => { stageFit(); observe(); });
   $$(".dock button").forEach((b) => b.classList.toggle("on", b.dataset.go === view));
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -95,11 +111,11 @@ async function loadTicker() {
     const refs = await api("/reference");
     state.ref = Object.fromEntries(refs.map((r) => [r.corridor, r.fiatPerUsd]));
     equiv();
-    $("#ticker").innerHTML =
-      `<span class="lbl">Tasa de mercado · Reflector</span>` +
-      refs.map((r) => `<span class="tick">${FLAG[r.corridor] || ""} <span class="c">1 USD =</span> <b>${num(r.fiatPerUsd)}</b> ${r.corridor}</span>`).join("");
+    $("#ticker").innerHTML = refs
+      .map((r, i) => `<div class="stat${i === refs.length - 1 ? " hot" : ""}"><div class="big">${num(r.fiatPerUsd)}</div><div class="dots">• •</div><b>${FLAG[r.corridor] || ""} ${r.corridor} por dólar</b><span>${NAMES[r.corridor] || r.corridor}</span></div>`)
+      .join("");
   } catch {
-    $("#ticker").innerHTML = `<span class="lbl">No se pudieron leer las tasas de referencia</span>`;
+    $("#ticker").innerHTML = `<p class="note">No se pudieron leer las tasas de referencia.</p>`;
   }
 }
 
@@ -369,4 +385,7 @@ async function loadPool() {
 loadStatus();
 loadTicker();
 renderPowered();
+document.body.dataset.view = "exchange";
+requestAnimationFrame(() => { stageFit(); observe(); });
+setTimeout(stageFit, 800);
 refreshQuote();

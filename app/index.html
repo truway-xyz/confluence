@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#fffbf0" />
+  <meta name="theme-color" content="#040B24" />
   <title>Truway Bridge</title>
   <link rel="icon" href="brand/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -12,9 +12,10 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="mesh" aria-hidden="true"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="cursor-glow"></div></div>
   <header class="top">
     <a class="wordmark" href="#" data-go="exchange" aria-label="Truway Bridge">
-      <img src="brand/mark.svg" alt="" width="32" height="32" />
+      <img src="brand/mark-light.svg" alt="" width="32" height="32" />
       <span>truway <em>bridge</em></span>
     </a>
     <div class="top-right">
@@ -23,74 +24,75 @@
     </div>
   </header>
 
-  <div class="ticker-wrap" aria-label="Tasas de referencia de Reflector">
-    <div id="ticker" class="ticker"></div>
-  </div>
-
   <main>
     <!-- ============ Exchange ============ -->
     <section id="view-exchange" class="view active">
-      <div class="hero-title">
-        <div>
-          <p class="kicker">P2P · rampas · pool · Stellar</p>
-          <h1>Del dólar a tu moneda,<br /><span>por la mejor ruta.</span></h1>
-          <p class="lead">Bolívares, pesos colombianos, pesos chilenos y reales. Un agente compara agentes P2P, el pool de liquidez y las rampas, y elige la ruta más barata y segura.</p>
-        </div>
-        <img class="art hilo float" src="brand/art-cambio.svg" alt="" width="140" height="140" />
-      </div>
-
-      <div class="grid">
-        <div class="stack">
-          <div class="card">
-            <div class="chips" id="side">
-              <button data-side="onramp" class="on">Comprar dólares</button>
-              <button data-side="offramp">Vender dólares</button>
-            </div>
-
-            <label class="field">
-              <span class="label">Cantidad</span>
-              <div class="amount">
-                <input id="usdc" type="number" min="1" step="1" value="100" inputmode="decimal" aria-label="Cantidad en USDC" />
-                <span class="unit">USDC</span>
-              </div>
-            </label>
-            <div class="presets" id="presets" aria-label="Montos rápidos">
-              <button data-v="20">20</button><button data-v="50">50</button><button data-v="100" class="on">100</button><button data-v="500">500</button>
-            </div>
-            <p class="equiv" id="equiv" aria-live="polite"></p>
-
-            <span class="label">Moneda</span>
-            <div class="cur" id="corridor">
-              <button data-c="VES" class="on"><span class="flag">🇻🇪</span>VES</button>
-              <button data-c="COP"><span class="flag">🇨🇴</span>COP</button>
-              <button data-c="CLP"><span class="flag">🇨🇱</span>CLP</button>
-              <button data-c="BRL"><span class="flag">🇧🇷</span>BRL</button>
-            </div>
+      <div class="stage hero-x">
+        <div class="hx-copy reveal">
+          <p class="kicker">Venezuela · Colombia · Chile · Brasil</p>
+          <h1 class="mega">Del dólar a tu moneda, <span>por la mejor ruta.</span></h1>
+          <p class="lead">Un agente compara agentes P2P, el pool de liquidez y las rampas en segundos, y te deja la tasa más justa con los dólares en custodia hasta que te paguen.</p>
+          <div class="hx-proof">
+            <span><b>4</b> monedas</span><span><b>3</b> tipos de ruta</span><span><b>1</b> tasa de mercado, en vivo</span>
           </div>
         </div>
 
-        <div class="stack">
+        <div class="glass widget reveal">
+          <div class="chips" id="side">
+            <button data-side="onramp" class="on">Comprar dólares</button>
+            <button data-side="offramp">Vender dólares</button>
+          </div>
+          <label class="field">
+            <span class="label">Cantidad</span>
+            <div class="amount">
+              <input id="usdc" type="number" min="1" step="1" value="100" inputmode="decimal" aria-label="Cantidad en USDC" />
+              <span class="unit">USDC</span>
+            </div>
+          </label>
+          <div class="presets" id="presets" aria-label="Montos rápidos">
+            <button data-v="20">20</button><button data-v="50">50</button><button data-v="100" class="on">100</button><button data-v="500">500</button>
+          </div>
+          <p class="equiv" id="equiv" aria-live="polite"></p>
+          <div class="cur" id="corridor">
+            <button data-c="VES" class="on"><span class="flag">🇻🇪</span>VES</button>
+            <button data-c="COP"><span class="flag">🇨🇴</span>COP</button>
+            <button data-c="CLP"><span class="flag">🇨🇱</span>CLP</button>
+            <button data-c="BRL"><span class="flag">🇧🇷</span>BRL</button>
+          </div>
           <div class="quote" id="quote">
-            <div class="glow" aria-hidden="true"></div>
             <div id="quote-body" class="quote-body"></div>
             <button id="confirm" class="btn-sun" disabled>Confirmar <span aria-hidden="true">→</span></button>
             <p id="confirm-msg" class="msg"></p>
           </div>
+        </div>
+        <div class="watermark" aria-hidden="true">bridge</div>
+      </div>
 
-          <div class="row between">
-            <h2>Rutas comparadas</h2>
-            <span id="ref" class="soft-pill"></span>
-          </div>
-          <div id="routes" class="routes"></div>
+      <div class="band">
+        <div class="split reveal">
+          <h2 class="mega-2">Cuánto vale tu dólar hoy, <span>según Reflector.</span></h2>
+          <p class="note">Tasa de mercado leída del oráculo en Stellar. Cada ruta se compara contra ella.</p>
+        </div>
+        <div id="ticker" class="stats reveal"></div>
+      </div>
 
-          <div class="how">
-            <h3>Cómo funciona una orden</h3>
-            <ol>
-              <li><b>1</b><span>El agente cotiza contra la tasa de Reflector y elige la ruta.</span></li>
-              <li><b>2</b><span>Los dólares quedan en custodia mientras se paga la moneda local (Pago Móvil, Bre-B, Pix).</span></li>
-              <li><b>3</b><span>Al confirmarse el pago se liberan, y todo queda registrado en Stellar.</span></li>
-            </ol>
-          </div>
+      <div class="band">
+        <div class="split reveal">
+          <h2 class="mega-2">Todas las rutas, <span>una sola elección.</span></h2>
+          <span id="ref" class="soft-pill"></span>
+        </div>
+        <div id="routes" class="routes reveal"></div>
+      </div>
+
+      <div class="stage band-dark">
+        <div class="split reveal">
+          <p class="note light">El dinero nunca queda en el aire: está en custodia hasta que el pago local se confirma.</p>
+          <h2 class="mega-2 light">¿Cómo funciona <span>una orden?</span></h2>
+        </div>
+        <div class="steps reveal">
+          <article class="step hot"><i>01</i><h3>Cotiza</h3><p>El agente compara las rutas contra la tasa de Reflector y elige la mejor.</p><span class="go">→</span></article>
+          <article class="step"><i>02</i><h3>Custodia</h3><p>Los dólares quedan en custodia mientras se paga la moneda local: Pago Móvil, Bre-B o Pix.</p><span class="go">→</span></article>
+          <article class="step"><i>03</i><h3>Libera</h3><p>Con el pago confirmado se liberan, y cada paso queda con su prueba pública.</p><span class="go">→</span></article>
         </div>
       </div>
     </section>
