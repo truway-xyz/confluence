@@ -1,26 +1,35 @@
 # Truway Bridge
 
-**An agentic liquidity router for P2P cash-in and cash-out on Stellar.** Truway Bridge does not try to be one more ramp. For every order it picks the best route among three liquidity sides: bonded P2P agents, the ramps that already exist, and idle company treasuries that earn a fee for lending their USDC.
+**One liquidity pool for LatAm cash-in and cash-out, one API for any app, one agent that picks the best route.**
 
-Built for **Build Your Bridge: Hackathon** (Stellar Chile, Stellar Türkiye, Rise In), track 1. Corridors: **Venezuela (VES), Colombia (COP), Chile (CLP) and Brazil (BRL)**, all in one product.
+Built for **Build Your Bridge: Hackathon** (Stellar Chile, Stellar Türkiye, Rise In), track 1: Payments & Remittances and DeFi & Savings. Corridors: **Venezuela (VES), Colombia (COP), Chile (CLP) and Brazil (BRL)**, all in one product.
 
 > Status: hackathon build on Stellar testnet. Not audited. Do not use with real funds.
 
-## Why
+## The problem
 
-In Latin America, the cheapest way in and out of USDC is often a person, not a company. In Venezuela it is almost the only way: no ramp in the Stellar directory offers a VES on-ramp through an API, so people trade P2P on centralized exchanges, with no shared reputation and no protection beyond the platform.
+Liquidity to move between local currency and USDC in Latin America is split across three worlds that do not talk to each other:
 
-Ramps do exist in Colombia, Brazil and Chile, but their prices, limits and coverage change by corridor and by hour. Meanwhile companies keep USDC idle in their treasuries.
+- **P2P agents** have customers but not enough capital. In Venezuela they are almost the only option: no ramp in the Stellar directory offers a VES cash-in through an API.
+- **Ramps** cover some corridors, with prices, limits and directions that change by country.
+- **Companies** keep USDC idle in their treasuries.
 
-Truway Bridge connects the three:
+Every app that wants to offer cash-in and cash-out has to stitch these pieces together on its own, and still covers its users badly.
+
+## What Truway Bridge is
+
+1. **A unified liquidity pool on Stellar.** Treasuries, bonded P2P agents and ramps meet in one place on-chain. Treasuries earn a fee on the liquidity they provide; agents post a bond and can fill orders with pool liquidity (a credit line of up to 2x their bond); ramps are registered as liquidity sources.
+2. **One API for any app.** One integration gives an app cash-in and cash-out in VES, COP, CLP and BRL. [Truway](https://truway.xyz) is the first: its users move in and out of USDC without Truway becoming a ramp, and the idle budgets of its treasuries can earn in the pool.
+3. **An agent that decides every order.** It compares the Reflector reference rate, cost, risk and time across every source, picks the route, and records it on-chain next to a Trustless Work escrow.
 
 | Side | Who | What they get |
 |---|---|---|
-| **P2P agents** | People and desks who already trade P2P | Order flow, an on-chain reputation, and credit from the pool against a bond |
+| **Treasuries** | Companies with idle USDC (Truway treasuries first) | A fee on every pool-funded order, with losses covered first by agent bonds |
+| **P2P agents** | People and desks who already trade P2P | Order flow, an on-chain record of completed orders, and pool liquidity against a bond |
 | **Ramps** | Existing anchors and ramp APIs | Orders routed to them when they are the best option |
-| **Treasuries** | Companies with idle USDC | A fee on every pool-funded order, with losses covered first by agent bonds |
+| **Apps** | Wallets, fintechs, Truway | Cash-in and cash-out in four countries through one API |
 
-Truway (budget treasuries with Proof of Spend) is the first client: its users get cash-in and cash-out in four countries without Truway becoming a ramp.
+Truway Bridge sits under the apps and networks that already exist: P2P marketplaces, cash networks and ramp APIs can plug in as liquidity sources or as clients.
 
 ## How it works
 
