@@ -88,7 +88,21 @@ Truway Bridge sits under the apps and networks that already exist: P2P marketpla
 | Reference rates | Reflector fiat oracle on **mainnet** `CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC` (the testnet feed only carries BRL among our corridors) |
 | Pool fee / credit line | 0.5 % per pool-funded order / 2x the agent bond |
 
-First pool-funded order (300 USDC, VES): [pool advance](https://stellar.expert/explorer/testnet/tx/d47d2c15e5d87a0423d05db90c89883435ae74b3bbd3bba8d0ddec3cb316699d) · [repayment plus 1.5 USDC fee](https://stellar.expert/explorer/testnet/tx/d4a44e6772e568d66142bb78c39411a8cfb5155ba65d593f302b137c82cd4130). Treasury share value went from 1.000000 to 1.000300.
+### One order, end to end, with a Trustless Work escrow
+
+300 USDC cash-in in Venezuela. The agent holds 50 USDC of its own, so the route is **P2P agent with pool liquidity**. Reference rate from Reflector: 940.48 VES/USD; the user pays 971.52 VES per USDC (3.3 % all-in).
+
+| # | Step | Signed by | Transaction |
+|---|---|---|---|
+| 1 | Trustless Work escrow created | router | [b418ee7f…](https://stellar.expert/explorer/testnet/tx/b418ee7f64ae008931e81c6c145fab718346adf7f38dfe980f8d45b329ac6f87) |
+| 2 | Order #1 recorded, pool advances 300 USDC to the agent | router | [83ad92e5…](https://stellar.expert/explorer/testnet/tx/83ad92e5fb8d3278d25a3e2d4a424102b9c3d52c46d3896a0a0fd210b4082ff1) |
+| 3 | Agent funds the escrow | agent | [d78799e6…](https://stellar.expert/explorer/testnet/tx/d78799e65f2d3b2b81c0b2445f3a39732532cb305ce51f40fce008f90ad3a985) |
+| 4 | User marks the Pago Movil payment as sent, with its reference | user | [3092dca4…](https://stellar.expert/explorer/testnet/tx/3092dca48d9e01135af58f837d2abade3f4bcc33218bdfa99203666e18035d6e) |
+| 5 | Agent confirms the bolivares arrived | agent | [d7a939e4…](https://stellar.expert/explorer/testnet/tx/d7a939e4cd46909496168222f6d7c8dfd57b6c995d715452b49b3c91d1be34d1) |
+| 6 | Escrow releases USDC to the user | agent | [9556f636…](https://stellar.expert/explorer/testnet/tx/9556f63667357a8b92d3c693642712240e62d6416121c4847a60dde4632d2882) |
+| 7 | Order completed, agent repays the pool plus a 1.5 USDC fee | router + agent | [a8a79381…](https://stellar.expert/explorer/testnet/tx/a8a7938117f55950c7cafdc34cb8127642d25d66c60fdd8f6efbf36a5b558a68) |
+
+Result: the user received 299.10 USDC (300 minus the 0.3 % Trustless Work fee); the pool went from 5,001.5 to 5,003 USDC and the treasury share value from 1.000300 to 1.000600. The bolivares leg is simulated in this demo; everything on Stellar is real testnet activity.
 
 ## What the agent decides
 
