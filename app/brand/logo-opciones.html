@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Truway Bridge · opciones de logo</title>
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:#F2F2F0;color:#111318;padding:32px}
+h1{font-family:Manrope;font-weight:800;margin:0 0 4px}p{color:#585B62;margin:0 0 24px}
+.opt{display:grid;grid-template-columns:200px repeat(4,1fr);gap:16px;align-items:center;background:#fff;border-radius:20px;padding:20px;margin-bottom:16px}
+.opt h2{font-family:Manrope;font-size:18px;margin:0}.opt small{color:#585B62;display:block;margin-top:6px;line-height:1.4}
+.cell{display:flex;align-items:center;justify-content:center;gap:14px;height:120px;border-radius:14px;background:#F2F2F0}
+.cell.dark{background:#040B24}.cell.blue{background:#1E42D8}
+.wm{white-space:nowrap;font-family:Manrope;font-weight:800;font-size:26px;letter-spacing:-.04em}.wm i{font-style:normal;font-weight:600;color:#585B62}
+.dark .wm,.blue .wm{white-space:nowrap;color:#fff}.dark .wm i,.blue .wm i{color:#81A2F0}
+.mono svg [fill]:not([fill=none]){fill:#111318!important}.mono svg [stroke]{stroke:#111318!important}
+.neg svg [fill]:not([fill=none]){fill:#fff!important}.neg svg [stroke]{stroke:#fff!important}
+</style></head><body>
+<h1>Truway Bridge · logo</h1><p>Cada opción a 96 px, a 16 px (pestaña), a un color y en negativo.</p>
+<div id="rows"></div>
+<template id="A"><svg viewBox="0 0 64 64"><path data-c d="M6 22A14 14 0 0 1 20 8h10v28.1A20 20 0 0 0 12 56H6Z" fill="#040B24"/><path data-c d="M34 8h10a14 14 0 0 1 14 14v34h-6A20 20 0 0 0 34 36.1Z" fill="#1E42D8"/></svg></template>
+<template id="B"><svg viewBox="0 0 64 64"><rect data-c x="4" y="12" width="56" height="10" rx="3" fill="#040B24"/><path data-c d="M8 22h14v32H8zM42 22h14v32H42z" fill="#1E42D8"/><path data-c d="M22 22c0 10 4 16 10 16s10-6 10-16" fill="none" stroke="#1E42D8" stroke-width="8"/></svg></template>
+<template id="C"><svg viewBox="0 0 64 64"><path data-c d="M12 52V36a20 20 0 0 1 40 0v2" fill="none" stroke="#040B24" stroke-width="10" stroke-linecap="round"/><path data-c d="M40 36h24L52 54Z" fill="#1E42D8"/></svg></template>
+<script>
+const opts=[["A","Arco partido (elegido)","Dos orillas que se tocan arriba y dejan pasar por debajo: tu moneda y el dólar. Bloques sólidos, al estilo de los monogramas geométricos de la guía."],
+["B","Tablero","Un tablero sobre dos pilares. Muy literal."],
+["C","Arco con flecha","Un arco que cruza y termina en la flecha de Hilo, el símbolo de Truway."]];
+const rows=document.getElementById('rows');
+for(const [id,name,desc] of opts){const s=document.getElementById(id).innerHTML;
+rows.insertAdjacentHTML('beforeend',`<div class="opt"><div><h2>${id} · ${name}</h2><small>${desc}</small></div>
+<div class="cell">${s.replace('<svg','<svg width="96" height="96"')}</div>
+<div class="cell">${s.replace('<svg','<svg width="16" height="16"')}${s.replace('<svg','<svg width="32" height="32"')}<span class="wm">truway <i>bridge</i></span></div>
+<div class="cell mono">${s.replace('<svg','<svg width="64" height="64"')}</div>
+<div class="cell dark neg">${s.replace('<svg','<svg width="64" height="64"')}</div></div>`);}
+</script></body></html>
