@@ -1,0 +1,103 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { CORRIDORS, PORT, ROUTER_ID, TESTNET, WALLETS, type Corridor } from "./config.ts";
+import { AGENTS, RAMPS, type Side } from "./market.ts";
+import { quote, runs, startOrder } from "./router.ts";
+import { referenceRate } from "./reflector.ts";
+import * as chain from "./chain.ts";
+import { twEnabled } from "./tw.ts";
+
+function send(res: ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+  });
+  res.end(JSON.stringify(body, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
+}
+
+async function body(req: IncomingMessage): Promise<any> {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  return raw ? JSON.parse(raw) : {};
+}
+
+function parseOrder(input: Record<string, unknown>) {
+  const corridor = String(input.corridor ?? "").toUpperCase() as Corridor;
+  const side = String(input.side ?? "onramp") as Side;
+  const usdc = Number(input.usdc);
+  if (!CORRIDORS.includes(corridor)) throw new Error(`corridor must be one of ${CORRIDORS.join(", ")}`);
+  if (side !== "onramp" && side !== "offramp") throw new Error("side must be onramp or offramp");
+  if (!(usdc > 0) || usdc > 5000) throw new Error("usdc must be between 0 and 5000");
+  return { corridor, side, usdc };
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    if (req.method === "OPTIONS") return send(res, 204, {});
+    const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+    const path = url.pathname;
+
+    if (req.method === "GET" && path === "/") {
+      return send(res, 200, {
+        name: "Truway Bridge routing agent",
+        router: ROUTER_ID,
+        explorer: `${TESTNET.explorer}/contract/${ROUTER_ID}`,
+        escrow: twEnabled() ? "trustless-work" : "simulated",
+        corridors: CORRIDORS,
+      });
+    }
+    if (req.method === "GET" && path === "/reference") {
+      const refs = await Promise.all(CORRIDORS.map((c) => referenceRate(c)));
+      return send(res, 200, refs);
+    }
+    if (req.method === "GET" && path === "/quote") {
+      const o = parseOrder(Object.fromEntries(url.searchParams));
+      return send(res, 200, await quote(o.corridor, o.side, o.usdc));
+    }
+    if (req.method === "POST" && path === "/orders") {
+      const o = parseOrder(await body(req));
+      return send(res, 202, await startOrder(o.corridor, o.side, o.usdc));
+    }
+    if (req.method === "GET" && path === "/orders") {
+      return send(res, 200, [...runs.values()].reverse());
+    }
+    const m = path.match(/^\/orders\/([\w-]+)$/);
+    if (req.method === "GET" && m) {
+      const run = runs.get(m[1]);
+      return run ? send(res, 200, run) : send(res, 404, { error: "order not found" });
+    }
+    if (req.method === "GET" && path === "/pool") {
+      const [pool, treasury] = await Promise.all([
+        chain.poolState(),
+        WALLETS.treasury ? chain.usdcBalance(WALLETS.treasury.publicKey()) : 0,
+      ]);
+      const agents = await Promise.all(
+        CORRIDORS.map((c) => (WALLETS.agents[c] ? chain.agentState(WALLETS.agents[c]!.publicKey()) : null)),
+      );
+      const bonds = agents.reduce((s, a) => s + (a?.bond ?? 0), 0);
+      return send(res, 200, { ...pool, bonds, bondCoverage: pool.outstanding ? bonds / pool.outstanding : null, treasuryWalletUsdc: treasury });
+    }
+    if (req.method === "GET" && path === "/agents") {
+      const list = await Promise.all(
+        CORRIDORS.map(async (c) => {
+          const kp = WALLETS.agents[c];
+          const onchain = kp ? await chain.agentState(kp.publicKey()) : null;
+          return { corridor: c, ...AGENTS[c], onchain };
+        }),
+      );
+      return send(res, 200, list);
+    }
+    if (req.method === "GET" && path === "/ramps") {
+      const list = await Promise.all(RAMPS.map(async (r) => ({ ...r, onchain: await chain.rampState(r.id) })));
+      return send(res, 200, list);
+    }
+    send(res, 404, { error: "not found" });
+  } catch (e) {
+    send(res, 400, { error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`Truway Bridge agent on http://localhost:${PORT} · router ${ROUTER_ID} · escrow ${twEnabled() ? "Trustless Work" : "simulated"}`);
+});

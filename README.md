@@ -70,16 +70,45 @@ Truway (budget treasuries with Proof of Spend) is the first client: its users ge
 | [`app/`](app/) | Web app |
 | [`docs/`](docs/) | Architecture and design notes |
 
+## Live on testnet
+
+| | |
+|---|---|
+| Router contract | [`CAALUPJJAKLCWW4G4NB5WQQPDKVDFCFBL3M53PDHCO4N2F2FSXWN54ED`](https://stellar.expert/explorer/testnet/contract/CAALUPJJAKLCWW4G4NB5WQQPDKVDFCFBL3M53PDHCO4N2F2FSXWN54ED) |
+| USDC | Circle testnet USDC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (the asset Trustless Work recognizes) |
+| Reference rates | Reflector fiat oracle on **mainnet** `CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC` (the testnet feed only carries BRL among our corridors) |
+| Pool fee / credit line | 0.5 % per pool-funded order / 2x the agent bond |
+
+First pool-funded order (300 USDC, VES): [pool advance](https://stellar.expert/explorer/testnet/tx/d47d2c15e5d87a0423d05db90c89883435ae74b3bbd3bba8d0ddec3cb316699d) · [repayment plus 1.5 USDC fee](https://stellar.expert/explorer/testnet/tx/d4a44e6772e568d66142bb78c39411a8cfb5155ba65d593f302b137c82cd4130). Treasury share value went from 1.000000 to 1.000300.
+
+## What the agent decides
+
+Same engine, four corridors, live Reflector rates:
+
+| Order | Winner | Why |
+|---|---|---|
+| 300 USDC cash in, VES | P2P agent with pool credit | The agent holds 50 USDC; the pool lends the rest against its bond. No ramp offers VES cash in. |
+| 40 USDC cash in, VES | P2P agent, own funds | Cheaper than borrowing from the pool. |
+| 200 USDC cash out, COP | Bitso (existing ramp) | Lowest published cost. The router is not biased toward its own agents. |
+| 100 USDC cash in, CLP | CLPX (existing ramp) | Slightly cheaper than the P2P agent. |
+| 500 USDC cash out, BRL | P2P agent | Tighter spread than the ramp estimate. |
+
+Every quote says where its numbers come from: `published` (provider fee schedule), `estimate` (provider does not publish fees) or `simulated` (demo P2P quotes).
+
 ## Run it
 
 ```bash
 # contracts
-cd contracts
-cargo test
-stellar contract build
-```
+cd contracts && cargo test && stellar contract build
 
-Agent and app instructions are in their folders.
+# agent (Node 22+)
+cd agent && npm install
+./scripts/export-demo-keys.sh        # testnet demo wallets from the Stellar CLI keystore
+echo "TW_API_KEY=..." >> .env         # optional: Trustless Work escrow; without it the escrow is simulated
+npm run quote -- VES onramp 300       # compare routes
+npm run demo -- VES onramp 300        # run one order end to end on testnet
+npm start                             # HTTP API on :8787 for the app
+```
 
 ## Reused and new
 

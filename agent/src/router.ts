@@ -1,0 +1,282 @@
+import { randomUUID } from "node:crypto";
+import { TESTNET, WALLETS, type Corridor } from "./config.ts";
+import { AGENTS, POOL_FEE_PCT, RAMPS, TW_FEE_PCT, rampServes, type Origin, type Side } from "./market.ts";
+import { referenceRate, type Reference } from "./reflector.ts";
+import * as chain from "./chain.ts";
+import * as tw from "./tw.ts";
+
+export type RouteKind = "p2p" | "p2p_pool" | "ramp";
+
+export type Route = {
+  kind: RouteKind;
+  provider: string;
+  providerName: string;
+  available: boolean;
+  /** Fiat per USDC the user gets (offramp) or pays (onramp). */
+  rate: number;
+  fiat: number;
+  costPct: number;
+  riskPct: number;
+  etaMin: number;
+  score: number;
+  rails: string;
+  origin: Origin;
+  reason: string;
+};
+
+export type Quote = {
+  corridor: Corridor;
+  side: Side;
+  usdc: number;
+  reference: Reference;
+  routes: Route[];
+  best: Route | null;
+};
+
+const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
+
+function priced(ref: Reference, side: Side, usdc: number, costPct: number) {
+  const rate = side === "onramp" ? ref.fiatPerUsd * (1 + costPct / 100) : ref.fiatPerUsd * (1 - costPct / 100);
+  return { rate: round(rate, 4), fiat: round(rate * usdc, 2) };
+}
+
+/** Compares every source for one order and ranks them. Lower score wins. */
+export async function quote(corridor: Corridor, side: Side, usdc: number): Promise<Quote> {
+  const ref = await referenceRate(corridor);
+  const routes: Route[] = [];
+  const profile = AGENTS[corridor];
+  const agentKp = WALLETS.agents[corridor];
+  const [agent, pool] = await Promise.all([
+    agentKp ? chain.agentState(agentKp.publicKey()) : null,
+    chain.poolState(),
+  ]);
+
+  if (agent && agentKp) {
+    const history = agent.completed + agent.defaulted;
+    const riskPct = round((agent.defaulted / (history + 1)) * 2, 3);
+    const base = {
+      provider: agent.address,
+      providerName: `${profile.name} (${profile.city})`,
+      riskPct,
+      etaMin: profile.etaMin,
+      rails: profile.rails,
+      origin: "simulated" as Origin,
+    };
+    // Agent with its own USDC.
+    const ownOk = side === "offramp" || profile.inventoryUsdc >= usdc;
+    const ownCost = profile.spreadPct + TW_FEE_PCT;
+    routes.push({
+      ...base,
+      kind: "p2p",
+      available: ownOk,
+      ...priced(ref, side, usdc, ownCost),
+      costPct: round(ownCost, 3),
+      score: 0,
+      reason: ownOk
+        ? `Bonded P2P agent, ${agent.completed} orders completed, ${agent.defaulted} defaults.`
+        : `Agent holds ${profile.inventoryUsdc} USDC of its own, less than ${usdc}.`,
+    });
+    // Same agent, filled with pool credit (on-ramp only).
+    if (side === "onramp") {
+      const poolOk = agent.creditAvailable >= usdc && pool.liquidity >= usdc;
+      const poolCost = profile.spreadPct + POOL_FEE_PCT + TW_FEE_PCT;
+      routes.push({
+        ...base,
+        kind: "p2p_pool",
+        available: poolOk,
+        ...priced(ref, side, usdc, poolCost),
+        costPct: round(poolCost, 3),
+        score: 0,
+        reason: poolOk
+          ? `Agent fills with treasury pool credit (${round(agent.creditAvailable)} USDC available against a ${round(agent.bond)} USDC bond). The pool earns ${POOL_FEE_PCT} %.`
+          : `Agent credit ${round(agent.creditAvailable)} USDC or pool liquidity ${round(pool.liquidity)} USDC is below ${usdc}.`,
+      });
+    }
+  }
+
+  const ramps = await Promise.all(RAMPS.map(async (r) => ({ r, on: await chain.rampState(r.id) })));
+  for (const { r, on } of ramps) {
+    if (!r.corridors.includes(corridor)) continue;
+    const serves = rampServes(r, corridor, side);
+    const active = !!on?.active && on.corridors.includes(corridor);
+    const cost = r.feePct + (r.fixedUsd / usdc) * 100;
+    routes.push({
+      kind: "ramp",
+      provider: r.id,
+      providerName: r.name,
+      available: serves && active,
+      ...priced(ref, side, usdc, cost),
+      costPct: round(cost, 3),
+      riskPct: 0,
+      etaMin: r.etaMin,
+      score: 0,
+      rails: r.rails[corridor] ?? "",
+      origin: r.origin,
+      reason: !active
+        ? "Ramp not active in the router registry."
+        : !serves
+          ? `${r.name} does not serve ${side === "onramp" ? "cash in" : "cash out"} in ${corridor}. ${r.note}`
+          : r.note,
+    });
+  }
+
+  for (const rt of routes) {
+    // Cost dominates; risk and time break ties (0.2 % per hour of waiting).
+    rt.score = round(rt.costPct + rt.riskPct + rt.etaMin * (0.2 / 60), 4);
+  }
+  routes.sort((a, b) => Number(b.available) - Number(a.available) || a.score - b.score);
+  const best = routes.find((r) => r.available) ?? null;
+  return { corridor, side, usdc, reference: ref, routes, best };
+}
+
+// -------------------------------------------------------------- execution
+
+export type Step = { at: string; step: string; hash?: string; link?: string; note?: string };
+
+export type OrderRun = {
+  id: string;
+  onchainId?: number;
+  corridor: Corridor;
+  side: Side;
+  usdc: number;
+  user: string;
+  route: Route;
+  reference: Reference;
+  escrow?: string;
+  escrowMode: "trustless-work" | "simulated" | "ramp";
+  status: "running" | "completed" | "failed";
+  fee?: number;
+  steps: Step[];
+  error?: string;
+  createdAt: string;
+};
+
+export const runs = new Map<string, OrderRun>();
+
+function log(run: OrderRun, step: string, hash?: string, note?: string) {
+  run.steps.push({
+    at: new Date().toISOString(),
+    step,
+    hash,
+    link: hash ? `${TESTNET.explorer}/tx/${hash}` : undefined,
+    note,
+  });
+}
+
+const EVIDENCE: Record<Corridor, string> = {
+  VES: "Pago Movil ref 0102-",
+  COP: "Bre-B ref ",
+  CLP: "Transferencia ref ",
+  BRL: "Pix E2E ",
+};
+
+/** Starts an order on the best route and runs it to completion in the background. */
+export async function startOrder(corridor: Corridor, side: Side, usdc: number): Promise<OrderRun> {
+  const q = await quote(corridor, side, usdc);
+  if (!q.best) throw new Error(`No route available for ${usdc} USDC ${side} in ${corridor}`);
+  const user = WALLETS.user;
+  if (!WALLETS.router || !user) throw new Error("Demo wallets missing: run scripts/export-demo-keys.sh");
+  const run: OrderRun = {
+    id: randomUUID().slice(0, 8),
+    corridor,
+    side,
+    usdc,
+    user: user.publicKey(),
+    route: q.best,
+    reference: q.reference,
+    escrowMode: q.best.kind === "ramp" ? "ramp" : tw.twEnabled() ? "trustless-work" : "simulated",
+    status: "running",
+    steps: [],
+    createdAt: new Date().toISOString(),
+  };
+  runs.set(run.id, run);
+  log(
+    run,
+    `route chosen: ${q.best.kind} via ${q.best.providerName}`,
+    undefined,
+    `${q.best.rate} ${corridor}/USDC vs Reflector ${round(q.reference.fiatPerUsd, 2)} (cost ${q.best.costPct} %)`,
+  );
+  execute(run).catch((e) => {
+    run.status = "failed";
+    run.error = e instanceof Error ? e.message : String(e);
+    log(run, "failed", undefined, run.error);
+  });
+  return run;
+}
+
+async function execute(run: OrderRun) {
+  const router = WALLETS.router!;
+  const user = WALLETS.user!;
+  const r = run.route;
+  const base = {
+    user: user.publicKey(),
+    corridor: run.corridor,
+    side: run.side,
+    usdc: run.usdc,
+    fiat: r.fiat,
+    refRate: 1 / run.reference.fiatPerUsd,
+  };
+
+  if (r.kind === "ramp") {
+    run.escrow = `ramp:${r.provider}:${run.id}`;
+    const o = await chain.openOrder(router, { ...base, source: { kind: "Ramp", ramp: r.provider }, escrow: run.escrow });
+    run.onchainId = o.id;
+    log(run, `order #${o.id} recorded on the router`, o.hash);
+    log(run, `${r.providerName} settles the fiat leg (simulated in this demo)`);
+    const c = await chain.completeOrder(router, o.id);
+    log(run, "order completed", c.hash);
+    run.status = "completed";
+    return;
+  }
+
+  const agent = WALLETS.agents[run.corridor]!;
+  const payer = run.side === "onramp" ? agent : user;
+  const payee = run.side === "onramp" ? user : agent;
+  const source: chain.SourceArg =
+    r.kind === "p2p_pool" ? { kind: "P2pPool", agent: agent.publicKey() } : { kind: "P2p", agent: agent.publicKey() };
+
+  if (run.escrowMode === "trustless-work") {
+    const d = await tw.deployEscrow({
+      router,
+      payer: payer.publicKey(),
+      payee: payee.publicKey(),
+      amount: run.usdc,
+      engagementId: `truway-bridge-${run.id}`,
+      title: `Truway Bridge ${run.side} ${run.usdc} USDC ${run.corridor}`,
+      description: `${r.providerName} via ${r.kind}, ${r.fiat} ${run.corridor}`,
+    });
+    run.escrow = d.contractId;
+    for (const s of d.steps) log(run, `Trustless Work: ${s.step}`, s.hash);
+  } else {
+    run.escrow = `simulated:${run.id}`;
+    log(run, "escrow simulated (no Trustless Work API key)");
+  }
+
+  const o = await chain.openOrder(router, { ...base, source, escrow: run.escrow });
+  run.onchainId = o.id;
+  log(
+    run,
+    r.kind === "p2p_pool"
+      ? `order #${o.id} recorded; pool advanced ${run.usdc} USDC to the agent`
+      : `order #${o.id} recorded on the router`,
+    o.hash,
+  );
+
+  const evidence = `${EVIDENCE[run.corridor]}${Date.now().toString().slice(-6)}`;
+  if (run.escrowMode === "trustless-work") {
+    log(run, "Trustless Work: escrow funded", (await tw.fundEscrow(run.escrow, payer, run.usdc)).hash);
+    log(run, `Trustless Work: fiat sent, evidence "${evidence}"`, (await tw.markFiatSent(run.escrow, payee, evidence)).hash);
+    for (const s of await tw.approveAndRelease(run.escrow, payer)) log(run, `Trustless Work: ${s.step}`, s.hash);
+  } else {
+    log(run, `fiat sent, evidence "${evidence}" (simulated)`);
+  }
+
+  const c = await chain.completeOrder(router, o.id);
+  run.fee = r.kind === "p2p_pool" ? Number(chain.fromUnits(c.result as bigint)) : 0;
+  log(
+    run,
+    r.kind === "p2p_pool" ? `order completed; agent repaid the pool plus ${run.fee} USDC fee` : "order completed",
+    c.hash,
+  );
+  run.status = "completed";
+}
