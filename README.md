@@ -1,5 +1,7 @@
 # Truway Bridge
 
+[![CI](https://github.com/truway-xyz/truway-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/truway-xyz/truway-bridge/actions/workflows/ci.yml)
+
 **One liquidity pool for LatAm cash-in and cash-out, one API for any app, one agent that picks the best route.**
 
 Built for **Build Your Bridge: Hackathon** (Stellar Chile, Stellar Türkiye, Rise In), track 1: Payments & Remittances and DeFi & Savings. Corridors: **Venezuela (VES), Colombia (COP), Chile (CLP) and Brazil (BRL)**, all in one product.
