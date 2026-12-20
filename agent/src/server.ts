@@ -43,7 +43,7 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && path === "/") {
       return send(res, 200, {
-        name: "Truway Bridge routing agent",
+        name: "Confluence routing agent",
         router: ROUTER_ID,
         explorer: `${TESTNET.explorer}/contract/${ROUTER_ID}`,
         escrow: twEnabled() ? "trustless-work" : "simulated",
@@ -136,5 +136,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Truway Bridge agent on http://localhost:${PORT} · router ${ROUTER_ID} · escrow ${twEnabled() ? "Trustless Work" : "simulated"}`);
+  console.log(`Confluence agent on http://localhost:${PORT} · router ${ROUTER_ID} · escrow ${twEnabled() ? "Trustless Work" : "simulated"}`);
 });
