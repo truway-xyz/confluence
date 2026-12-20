@@ -23,6 +23,8 @@ export type Route = {
   rails: string;
   origin: Origin;
   reason: string;
+  /** Machine-readable reason so apps can localize it. */
+  why: { code: string; [k: string]: string | number };
 };
 
 export type Quote = {
@@ -73,6 +75,9 @@ export async function quote(corridor: Corridor, side: Side, usdc: number): Promi
       ...priced(ref, side, usdc, ownCost),
       costPct: round(ownCost, 3),
       score: 0,
+      why: ownOk
+        ? { code: "p2p_ok", completed: agent.completed, defaulted: agent.defaulted }
+        : { code: "p2p_inventory", inventory: profile.inventoryUsdc, usdc },
       reason: ownOk
         ? `Bonded P2P agent, ${agent.completed} orders completed, ${agent.defaulted} defaults.`
         : `Agent holds ${profile.inventoryUsdc} USDC of its own, less than ${usdc}.`,
@@ -88,6 +93,9 @@ export async function quote(corridor: Corridor, side: Side, usdc: number): Promi
         ...priced(ref, side, usdc, poolCost),
         costPct: round(poolCost, 3),
         score: 0,
+        why: poolOk
+          ? { code: "pool_ok", credit: round(agent.creditAvailable), bond: round(agent.bond), fee: POOL_FEE_PCT }
+          : { code: "pool_short", credit: round(agent.creditAvailable), liquidity: round(pool.liquidity), usdc },
         reason: poolOk
           ? `Agent fills with treasury pool credit (${round(agent.creditAvailable)} USDC available against a ${round(agent.bond)} USDC bond). The pool earns ${POOL_FEE_PCT} %.`
           : `Agent credit ${round(agent.creditAvailable)} USDC or pool liquidity ${round(pool.liquidity)} USDC is below ${usdc}.`,
@@ -113,6 +121,7 @@ export async function quote(corridor: Corridor, side: Side, usdc: number): Promi
       score: 0,
       rails: r.rails[corridor] ?? "",
       origin: r.origin,
+      why: !active ? { code: "ramp_inactive" } : !serves ? { code: "ramp_side", name: r.name, corridor } : { code: "ramp_note", note: r.note },
       reason: !active
         ? "Ramp not active in the router registry."
         : !serves
@@ -194,7 +203,7 @@ function log(run: OrderRun, step: string, hash?: string, note?: string) {
 }
 
 const EVIDENCE: Record<Corridor, string> = {
-  VES: "Pago Movil ref 0102-",
+  VES: "Pago Móvil ref 0102-",
   COP: "Bre-B ref ",
   CLP: "Transferencia ref ",
   BRL: "Pix E2E ",
@@ -282,7 +291,7 @@ async function execute(run: OrderRun) {
       payee: payee.address,
       amount: run.usdc,
       engagementId: `truway-bridge-${run.id}`,
-      title: `Truway Bridge ${run.side} ${run.usdc} USDC ${run.corridor}`,
+      title: `Confluence ${run.side} ${run.usdc} USDC ${run.corridor}`,
       description: `${r.providerName} via ${r.kind}, ${r.fiat} ${run.corridor}`,
     });
     run.escrow = d.contractId;

@@ -1,4 +1,4 @@
-# Truway Bridge
+# Confluence
 
 [![CI](https://github.com/truway-xyz/truway-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/truway-xyz/truway-bridge/actions/workflows/ci.yml)
 
@@ -18,20 +18,20 @@ Liquidity to move between local currency and USDC in Latin America is split acro
 
 Every app that wants to offer cash-in and cash-out has to stitch these pieces together on its own, and still covers its users badly.
 
-## What Truway Bridge is
+## What Confluence is
 
 1. **A unified liquidity pool on Stellar.** Treasuries, bonded P2P agents and ramps meet in one place on-chain. Treasuries earn a fee on the liquidity they provide; agents post a bond and can fill orders with pool liquidity (a credit line of up to 2x their bond); ramps are registered as liquidity sources.
-2. **One API for any app.** One integration gives an app cash-in and cash-out in VES, COP, CLP and BRL. [Truway](https://truway.xyz) is the first: its users move in and out of USDC without Truway becoming a ramp, and the idle budgets of its treasuries can earn in the pool.
+2. **One API for any app.** One integration gives an app cash-in and cash-out in VES, COP, CLP and BRL. The first integrator is [Truway](https://truway.xyz), the team that builds Confluence: its users move in and out of USDC without Truway becoming a ramp, and the idle budgets of its treasuries can earn in the pool.
 3. **An agent that decides every order.** It compares the Reflector reference rate, cost, risk and time across every source, picks the route, and records it on-chain next to a Trustless Work escrow.
 
 | Side | Who | What they get |
 |---|---|---|
-| **Treasuries** | Companies with idle USDC (Truway treasuries first) | A fee on every pool-funded order, with losses covered first by agent bonds |
+| **Treasuries** | Companies and DAOs with idle USDC | A fee on every pool-funded order, with losses covered first by agent bonds |
 | **P2P agents** | People and desks who already trade P2P | Order flow, an on-chain record of completed orders, and pool liquidity against a bond |
 | **Ramps** | Existing anchors and ramp APIs | Orders routed to them when they are the best option |
-| **Apps** | Wallets, fintechs, Truway | Cash-in and cash-out in four countries through one API |
+| **Apps** | Wallets, fintechs, treasury tools | Cash-in and cash-out in four countries through one API |
 
-Truway Bridge sits under the apps and networks that already exist: P2P marketplaces, cash networks and ramp APIs can plug in as liquidity sources or as clients.
+Confluence sits under the apps and networks that already exist: P2P marketplaces, cash networks and ramp APIs can plug in as liquidity sources or as clients.
 
 ## How it works
 
@@ -134,6 +134,14 @@ npm start                           # HTTP API on :8787 for the app
 ```
 
 `setup` writes `agent/.env.demo` (testnet secrets, git-ignored). Add `TW_API_KEY=...` to `agent/.env` to use real Trustless Work escrows; without it the escrow step is simulated and labeled as such. The e2e suite passes in both modes.
+
+Web app (second terminal, with the agent running):
+
+```bash
+cd app && npm install && npm run dev   # http://localhost:5173
+```
+
+The app has three views: **Swap** (cash in or cash out in any corridor; the agent quotes every route live and you sign with Freighter, xBull, Albedo, Lobstr or any wallet in Stellar Wallets Kit, or run it in demo mode with the agent's testnet wallets), **Dashboard** (pool, live Blend and DeFindex yield, bonded agents, ramps, orders) and **Developers** (the API). English and Spanish.
 
 Contracts:
 

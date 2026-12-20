@@ -41,7 +41,7 @@ const cases: Case[] = [
   { name: "VES pool-funded order where the agent defaults → bond slashed", corridor: "VES", side: "onramp", usdc: 200, outcome: "default", expectKind: "p2p_pool", expectStatus: "defaulted" },
 ];
 
-console.log(`Truway Bridge e2e on testnet · escrow: ${twEnabled() ? "Trustless Work" : "simulated (no TW_API_KEY)"}\n`);
+console.log(`Confluence e2e on testnet · escrow: ${twEnabled() ? "Trustless Work" : "simulated (no TW_API_KEY)"}\n`);
 
 // Make the suite repeatable: a previous default may have slashed an agent's bond.
 for (const c of ["VES", "COP", "CLP", "BRL"] as Corridor[]) {

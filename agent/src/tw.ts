@@ -8,7 +8,7 @@ import { TESTNET, TW, USDC } from "./config.ts";
  *   on-ramp:  payer = P2P agent, payee = user  (user pays fiat, agent confirms)
  *   off-ramp: payer = user, payee = P2P agent  (agent pays fiat, user confirms)
  *   approver = releaseSigner = payer · serviceProvider = receiver = payee
- *   disputeResolver = platformAddress = Truway Bridge router
+ *   disputeResolver = platformAddress = Confluence router
  */
 
 export const twEnabled = () => TW.apiKey.length > 0;

@@ -1,0 +1,119 @@
+export const API = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8787";
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  return data as T;
+}
+
+export type Corridor = "VES" | "COP" | "CLP" | "BRL";
+export type Side = "onramp" | "offramp";
+
+export type Route = {
+  kind: "p2p" | "p2p_pool" | "ramp";
+  provider: string;
+  providerName: string;
+  available: boolean;
+  rate: number;
+  fiat: number;
+  costPct: number;
+  etaMin: number;
+  score: number;
+  rails: string;
+  origin: "published" | "estimate" | "simulated";
+  reason: string;
+  why?: { code: string; [k: string]: string | number };
+};
+
+export type Quote = {
+  corridor: Corridor;
+  side: Side;
+  usdc: number;
+  reference: { fiatPerUsd: number; timestamp: number; source: string };
+  routes: Route[];
+  best: Route | null;
+};
+
+export type Step = { at: string; step: string; hash?: string; link?: string; note?: string };
+
+export type Order = {
+  id: string;
+  onchainId?: number;
+  corridor: Corridor;
+  side: Side;
+  usdc: number;
+  user: string;
+  route: Route;
+  escrow?: string;
+  escrowMode: string;
+  wallet: "demo" | "external";
+  status: "running" | "awaiting_signature" | "completed" | "defaulted" | "failed";
+  pending?: { label: string; xdr: string };
+  fee?: number;
+  steps: Step[];
+  error?: string;
+  createdAt: string;
+};
+
+export type Pool = {
+  totalAssets: number;
+  liquidity: number;
+  outstanding: number;
+  shareValue: number;
+  feesEarned: number;
+  bonds: number;
+};
+
+export type Agent = {
+  corridor: Corridor;
+  name: string;
+  city: string;
+  rails: string;
+  inventoryUsdc: number;
+  onchain: { address: string; bond: number; creditAvailable: number; completed: number; defaulted: number } | null;
+};
+
+export type Ramp = {
+  id: string;
+  name: string;
+  corridors: Corridor[];
+  sides: Side[];
+  feePct: number;
+  origin: string;
+  rails: Record<string, string>;
+  onchain: { active: boolean; corridors: string[] } | null;
+};
+
+export type YieldInfo = {
+  sources: { protocol: string; contract: string; aprPct: number | null; tvlUsdc: number; status: string; detail: string }[];
+  idleUsdc: number;
+  idleYieldPerYearUsdc: number;
+};
+
+export type WalletStatus = { exists: boolean; xlm: number; hasTrustline: boolean; usdc: number };
+
+export const api = {
+  info: () => req<{ router: string; explorer: string; escrow: string }>("/"),
+  quote: (corridor: Corridor, side: Side, usdc: number) =>
+    req<Quote>(`/quote?corridor=${corridor}&side=${side}&usdc=${usdc}`),
+  order: (body: { corridor: Corridor; side: Side; usdc: number; user?: string }) =>
+    req<Order>("/orders", { method: "POST", body: JSON.stringify(body) }),
+  getOrder: (id: string) => req<Order>(`/orders/${id}`),
+  orders: () => req<Order[]>("/orders"),
+  sign: (id: string, signedXdr: string) =>
+    req<Order>(`/orders/${id}/sign`, { method: "POST", body: JSON.stringify({ signedXdr }) }),
+  pool: () => req<Pool>("/pool"),
+  agents: () => req<Agent[]>("/agents"),
+  ramps: () => req<Ramp[]>("/ramps"),
+  yield: () => req<YieldInfo>("/yield"),
+  wallet: (a: string) => req<WalletStatus>(`/wallet/${a}`),
+  friendbot: (a: string) => req<WalletStatus>(`/wallet/${a}/friendbot`, { method: "POST" }),
+  trustlineXdr: (a: string) => req<{ xdr: string }>(`/wallet/${a}/trustline`, { method: "POST" }),
+  testUsdcXdr: (a: string, xlm = 100) =>
+    req<{ xdr: string }>(`/wallet/${a}/test-usdc`, { method: "POST", body: JSON.stringify({ xlm }) }),
+  submit: (signedXdr: string) => req<{ hash: string; link: string }>("/submit", { method: "POST", body: JSON.stringify({ signedXdr }) }),
+};
