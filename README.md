@@ -122,18 +122,36 @@ Every quote says where its numbers come from: `published` (provider fee schedule
 
 ## Run it
 
-```bash
-# contracts
-cd contracts && cargo test && stellar contract build
+Anyone can run the whole thing on testnet with Node 22+. No Stellar CLI, no keys to share.
 
-# agent (Node 22+)
+```bash
 cd agent && npm install
-./scripts/export-demo-keys.sh        # testnet demo wallets from the Stellar CLI keystore
-echo "TW_API_KEY=..." >> .env         # optional: Trustless Work escrow; without it the escrow is simulated
-npm run quote -- VES onramp 300       # compare routes
-npm run demo -- VES onramp 300        # run one order end to end on testnet
-npm start                             # HTTP API on :8787 for the app
+npm run setup                       # fresh wallets, Circle testnet USDC, your own router, seeded pool (about 1 min)
+npm run quote -- VES onramp 200     # compare every route for one order
+npm run demo -- VES onramp 200      # run one order end to end on testnet
+npm run e2e                         # six flows: pool credit, own funds, two ramps, user-funded cash-out, agent default
+npm start                           # HTTP API on :8787 for the app
 ```
+
+`setup` writes `agent/.env.demo` (testnet secrets, git-ignored). Add `TW_API_KEY=...` to `agent/.env` to use real Trustless Work escrows; without it the escrow step is simulated and labeled as such. The e2e suite passes in both modes.
+
+Contracts:
+
+```bash
+cd contracts && cargo test && stellar contract build
+```
+
+### API
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/quote?corridor=VES&side=onramp&usdc=200` | Every route, scored, with the Reflector reference rate |
+| POST | `/orders` | `{ corridor, side, usdc, user?, outcome? }` starts an order; `user` is the wallet that signs its own escrow steps |
+| GET | `/orders/:id` | Live steps with transaction links; `pending.xdr` when the user's wallet has to sign |
+| POST | `/orders/:id/sign` | `{ signedXdr }` from the user's wallet |
+| GET | `/pool` · `/agents` · `/ramps` | Pool accounting, bonded agents, registered ramps |
+| GET | `/yield` | Live USDC yield on Blend and DeFindex (mainnet) and what the idle pool would earn |
+| GET | `/wallet/:address` · POST `/wallet/:address/{friendbot,trustline,test-usdc}` · POST `/submit` | Helpers so a testnet wallet can try the app |
 
 ## Reused and new
 
