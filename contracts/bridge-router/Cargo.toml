@@ -1,0 +1,19 @@
+[package]
+name = "bridge-router"
+description = "Truway Bridge liquidity router: a treasury liquidity pool, bonded P2P agents, a registry of existing ramps, and an on-chain record of every routed order."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
