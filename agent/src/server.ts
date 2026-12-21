@@ -9,6 +9,7 @@ import { referenceRate } from "./reflector.ts";
 import * as chain from "./chain.ts";
 import { twEnabled } from "./tw.ts";
 import * as blend from "./blend.ts";
+import * as auth from "./auth.ts";
 import { BLEND_TESTNET } from "./blend.ts";
 import { REFLECTOR, USDC } from "./config.ts";
 import { rpc as sorobanRpc, scValToNative } from "@stellar/stellar-sdk";
@@ -18,7 +19,7 @@ function send(res: ServerResponse, status: number, body: unknown) {
     "Content-Type": "application/json",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, X-API-Key",
   });
   res.end(JSON.stringify(body, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 }
@@ -45,6 +46,28 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
     const path = url.pathname;
 
+    // Wallet sign-in (SEP-10 style) and per-account API keys.
+    if (req.method === "POST" && path === "/auth/challenge") {
+      const { address } = await body(req);
+      return send(res, 200, { xdr: auth.challenge(String(address)), networkPassphrase: TESTNET.passphrase, server: auth.authServer });
+    }
+    if (req.method === "POST" && path === "/auth/token") {
+      const { signedXdr } = await body(req);
+      const row = auth.token(String(signedXdr));
+      return send(res, 200, { address: row.address, apiKey: row.key, createdAt: row.createdAt });
+    }
+    const apiKey = req.headers["x-api-key"] as string | undefined;
+    const account = (path === "/me" || path === "/auth/rotate" || (req.method === "POST" && /^\/(orders|treasury)/.test(path))) ? auth.accountFor(apiKey) : null;
+    if ((path === "/me" || path === "/auth/rotate" || (req.method === "POST" && /^\/(orders|treasury)/.test(path))) && !account) {
+      return send(res, 401, { error: "missing or invalid X-API-Key: sign in with your wallet to get one" });
+    }
+    if (req.method === "GET" && path === "/me") {
+      return send(res, 200, { address: account!.address, apiKey: account!.key, createdAt: account!.createdAt, requests: account!.requests, lastUsedAt: account!.lastUsedAt });
+    }
+    if (req.method === "POST" && path === "/auth/rotate") {
+      const row = auth.rotate(account!.address);
+      return send(res, 200, { address: row.address, apiKey: row.key, createdAt: row.createdAt });
+    }
     if (req.method === "GET" && path === "/") {
       return send(res, 200, {
         name: "Confluence routing agent",

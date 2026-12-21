@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { STRINGS, type Lang, type Strings } from "./i18n";
-import { API, api, type Agent, type Corridor, type Order, type Pool, type Quote, type Ramp, type Route, type BlendTreasury, type Side, type WalletStatus, type YieldInfo } from "./api";
+import { API, api, session as store, type Session, type Agent, type Corridor, type Order, type Pool, type Quote, type Ramp, type Route, type BlendTreasury, type Side, type WalletStatus, type YieldInfo } from "./api";
 import { connectWallet, signXdr } from "./wallet";
 
 const CORRIDORS: { code: Corridor; flag: string; name: { en: string; es: string } }[] = [
@@ -17,6 +17,8 @@ export default function App() {
   const [lang, setLang] = useState<Lang>(() => (navigator.language.startsWith("es") ? "es" : "en"));
   const t = STRINGS[lang];
   const [tab, setTab] = useState<"swap" | "dashboard" | "developers">("swap");
+  const [sess, setSess] = useState<Session | null>(() => store.get());
+  const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => (localStorage.getItem("theme") === "dark" ? "dark" : "light"));
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -42,26 +44,55 @@ export default function App() {
             <div className="brand-sub">{t.testnet}</div>
           </div>
         </div>
-        <nav className="tabs">
+        {sess && <nav className="tabs">
           {(["swap", "dashboard", "developers"] as const).map((k) => (
             <button key={k} className={tab === k ? "tab active" : "tab"} onClick={() => setTab(k)}>
               {t[k]}
             </button>
           ))}
-        </nav>
+        </nav>}
         <span className="spacer" />
-        <button className="theme" onClick={() => setTheme(theme === "light" ? "dark" : "light")} title="Theme">
-          {theme === "light" ? "◐ dark" : "◑ light"}
-        </button>
-        <div className="lang">
-          {(["en", "es"] as const).map((l) => (
-            <button key={l} className={lang === l ? "on" : ""} onClick={() => setLang(l)}>
-              {l.toUpperCase()}
-            </button>
-          ))}
+        {sess && <span className="acct mono">● {short(sess.address)}</span>}
+        <div className="settings">
+          <button className="ghost sm" onClick={() => setMenu(!menu)} aria-label="Settings">
+            ⚙
+          </button>
+          {menu && (
+            <div className="menu" onMouseLeave={() => setMenu(false)}>
+              <div className="menu-row">
+                <span>{lang === "es" ? "Idioma" : "Language"}</span>
+                <div className="lang">
+                  {(["en", "es"] as const).map((l) => (
+                    <button key={l} className={lang === l ? "on" : ""} onClick={() => setLang(l)}>
+                      {l.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="menu-row">
+                <span>{lang === "es" ? "Tema" : "Theme"}</span>
+                <div className="lang">
+                  {(["light", "dark"] as const).map((m) => (
+                    <button key={m} className={theme === m ? "on" : ""} onClick={() => setTheme(m)}>
+                      {m === "light" ? (lang === "es" ? "Claro" : "Light") : lang === "es" ? "Oscuro" : "Dark"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {sess && (
+                <button className="menu-item" onClick={() => { store.set(null); setSess(null); setMenu(false); }}>
+                  {lang === "es" ? "Cerrar sesión" : "Sign out"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
+      {!sess ? (
+        <SignIn lang={lang} onSession={(x) => { store.set(x); setSess(x); }} />
+      ) : (
+      <>
       <div className="page-head">
         <h1>
           {tab === "swap"
@@ -85,15 +116,18 @@ export default function App() {
         </div>
       )}
 
-      {tab === "swap" && <Swap t={t} lang={lang} />}
+      {tab === "swap" && <Swap t={t} lang={lang} signedIn={sess?.address ?? null} />}
       {tab === "dashboard" && <Dashboard t={t} lang={lang} info={info} />}
       {tab === "developers" && <Developers t={t} info={info} />}
+      {tab === "developers" && <ApiKeyCard lang={lang} onSession={(x) => { store.set(x); setSess(x); }} />}
 
       {tab === "dashboard" && (
         <div className="grid-2">
           <Activity lang={lang} />
           <Contracts lang={lang} />
         </div>
+      )}
+      </>
       )}
       <footer className="foot">
         {lang === "es" ? "Demo en Stellar testnet. No usar con dinero real." : "Demo on Stellar testnet. Do not use real money."}
@@ -187,6 +221,94 @@ function Contracts({ lang }: { lang: Lang }) {
   );
 }
 
+function SignIn({ lang, onSession }: { lang: Lang; onSession: (s: Session) => void }) {
+  const es = lang === "es";
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const go = async () => {
+    setErr("");
+    try {
+      setBusy(es ? "Conectando wallet…" : "Connecting wallet…");
+      const address = await connectWallet();
+      setBusy(es ? "Firma el challenge en tu wallet…" : "Sign the challenge in your wallet…");
+      const { xdr } = await api.challenge(address);
+      const signed = await signXdr(xdr, address);
+      setBusy(es ? "Verificando…" : "Verifying…");
+      onSession(await api.token(signed));
+    } catch (e) {
+      setErr(String((e as Error).message ?? e));
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <div className="signin">
+      <section className="card signin-card">
+        <Logo />
+        <h1>{es ? "Inicia sesión en Confluence" : "Sign in to Confluence"}</h1>
+        <p className="muted">
+          {es
+            ? "Conecta tu wallet de Stellar y firma un challenge (SEP-10). Recibes una API key propia para cotizar, ejecutar órdenes y leer el pool desde tu app."
+            : "Connect your Stellar wallet and sign a challenge (SEP-10). You get your own API key to quote, execute orders and read the pool from your app."}
+        </p>
+        <button className="primary" disabled={!!busy} onClick={go}>
+          {busy || (es ? "Conectar wallet" : "Connect wallet")}
+        </button>
+        {err && <div className="banner warn">{err}</div>}
+        <ul className="signin-points">
+          <li>{es ? "Freighter, xBull, Albedo, Lobstr y más" : "Freighter, xBull, Albedo, Lobstr and more"}</li>
+          <li>{es ? "La firma no mueve fondos: el challenge no se puede enviar a la red" : "Signing moves no funds: the challenge cannot be submitted"}</li>
+          <li>{es ? "Una API key por cuenta, rotable" : "One API key per account, rotatable"}</li>
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function ApiKeyCard({ lang, onSession }: { lang: Lang; onSession: (s: Session) => void }) {
+  const es = lang === "es";
+  const [me, setMe] = useState<{ address: string; apiKey: string; createdAt: string; requests: number; lastUsedAt?: string } | null>(null);
+  const [show, setShow] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    api.me().then(setMe).catch(() => {});
+  }, []);
+  const rotate = async () => {
+    const x = await api.rotate();
+    onSession(x);
+    setMe(await api.me());
+  };
+  return (
+    <section className="card" style={{ marginTop: 16 }}>
+      <div className="sec-head">
+        <h3>{es ? "Tu API key" : "Your API key"}</h3>
+        <span className="badge">testnet</span>
+      </div>
+      {me && (
+        <>
+          <div className="keyrow mono">
+            <code>{show ? me.apiKey : `${me.apiKey.slice(0, 12)}${"•".repeat(24)}`}</code>
+            <button className="ghost xs" onClick={() => setShow(!show)}>{show ? (es ? "ocultar" : "hide") : es ? "ver" : "reveal"}</button>
+            <button className="ghost xs" onClick={() => { navigator.clipboard.writeText(me.apiKey); setCopied(true); }}>{copied ? "✓" : es ? "copiar" : "copy"}</button>
+            <button className="ghost xs" onClick={rotate}>{es ? "rotar" : "rotate"}</button>
+          </div>
+          <table className="tbl mono">
+            <tbody>
+              <tr><td className="muted">{es ? "Cuenta" : "Account"}</td><td>{me.address}</td></tr>
+              <tr><td className="muted">{es ? "Creada" : "Created"}</td><td>{me.createdAt.replace("T", " ").slice(0, 19)} UTC</td></tr>
+              <tr><td className="muted">{es ? "Solicitudes" : "Requests"}</td><td>{me.requests}</td></tr>
+            </tbody>
+          </table>
+          <pre>{`curl -X POST ${API}/orders \\
+  -H "X-API-Key: ${me.apiKey.slice(0, 12)}…" \\
+  -H "Content-Type: application/json" \\
+  -d '{"corridor":"COP","side":"offramp","usdc":100,"user":"${me.address.slice(0, 6)}…"}'`}</pre>
+        </>
+      )}
+    </section>
+  );
+}
+
 // Service icons, loaded from each service's own domain.
 const DOMAINS: Record<string, string> = {
   bitso: "bitso.com",
@@ -223,14 +345,14 @@ function Logo() {
 
 // ------------------------------------------------------------------ swap
 
-function Swap({ t, lang }: { t: Strings; lang: Lang }) {
+function Swap({ t, lang, signedIn }: { t: Strings; lang: Lang; signedIn: string | null }) {
   const [side, setSide] = useState<Side>("onramp");
   const [corridor, setCorridor] = useState<Corridor>("VES");
   const [usdc, setUsdc] = useState(300);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [loading, setLoading] = useState(false);
-  const [address, setAddress] = useState<string | null>(null);
-  const [demo, setDemo] = useState(true);
+  const [address, setAddress] = useState<string | null>(signedIn);
+  const [demo, setDemo] = useState(!signedIn);
   const [ws, setWs] = useState<WalletStatus | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const [busy, setBusy] = useState("");
@@ -496,7 +618,6 @@ function RoutesTable({ t, quote }: { t: Strings; quote: Quote }) {
           <th>{t.rate}</th>
           <th>{t.cost}</th>
           <th>{t.eta}</th>
-          <th>{t.source}</th>
         </tr>
       </thead>
       <tbody>
@@ -512,9 +633,6 @@ function RoutesTable({ t, quote }: { t: Strings; quote: Quote }) {
             <td>{fmt(r.rate)}</td>
             <td>{fmt(r.costPct, 2)}%</td>
             <td>{r.etaMin} min</td>
-            <td>
-              <span className={`badge ${r.origin}`}>{t[`origin_${r.origin}` as const]}</span>
-            </td>
           </tr>
         ))}
       </tbody>
@@ -752,7 +870,7 @@ function Dashboard({ t, lang, info }: { t: Strings; lang: Lang; info: { router: 
       <section className="card">
         <h3>{t.yieldTitle}</h3>
         <div className="yield">
-          {y?.sources.map((s) => (
+          {y?.sources.filter((s) => s.status === "active").map((s) => (
             <div key={s.protocol} className="yield-item">
               <div className="yield-top">
                 <b>{s.protocol}</b>
@@ -814,7 +932,6 @@ function Dashboard({ t, lang, info }: { t: Strings; lang: Lang; info: { router: 
               <th>{lang === "es" ? "Corredores" : "Corridors"}</th>
               <th>{t.rails}</th>
               <th>{lang === "es" ? "Comisión" : "Fee"}</th>
-              <th>{t.source}</th>
             </tr>
           </thead>
           <tbody>
@@ -826,9 +943,6 @@ function Dashboard({ t, lang, info }: { t: Strings; lang: Lang; info: { router: 
                 <td>{r.corridors.join(" · ")}</td>
                 <td className="muted small">{[...new Set(Object.values(r.rails))].join(" · ")}</td>
                 <td>{fmt(r.feePct, 2)}%</td>
-                <td>
-                  <span className={`badge ${r.origin}`}>{t[`origin_${r.origin}` as "origin_published"] ?? r.origin}</span>
-                </td>
               </tr>
             ))}
           </tbody>

@@ -1,9 +1,16 @@
 export const API = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8787";
 
+export type Session = { address: string; apiKey: string; createdAt: string };
+export const session = {
+  get: (): Session | null => JSON.parse(localStorage.getItem("cfx_session") ?? "null"),
+  set: (s: Session | null) => (s ? localStorage.setItem("cfx_session", JSON.stringify(s)) : localStorage.removeItem("cfx_session")),
+};
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const key = session.get()?.apiKey;
   const res = await fetch(`${API}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    headers: { "Content-Type": "application/json", ...(key ? { "X-API-Key": key } : {}), ...(init?.headers ?? {}) },
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? res.statusText);
@@ -111,6 +118,10 @@ export type BlendTreasury = {
 };
 
 export const api = {
+  challenge: (address: string) => req<{ xdr: string }>("/auth/challenge", { method: "POST", body: JSON.stringify({ address }) }),
+  token: (signedXdr: string) => req<Session>("/auth/token", { method: "POST", body: JSON.stringify({ signedXdr }) }),
+  me: () => req<{ address: string; apiKey: string; createdAt: string; requests: number; lastUsedAt?: string }>("/me"),
+  rotate: () => req<Session>("/auth/rotate", { method: "POST" }),
   references: () => req<{ corridor: Corridor; fiatPerUsd: number; timestamp: number; source: string }[]>("/reference"),
   blend: () => req<BlendTreasury>("/treasury/blend"),
   blendAction: (action: "supply" | "withdraw" | "faucet", usdc = 0) =>
