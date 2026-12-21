@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { STRINGS, type Lang, type Strings } from "./i18n";
-import { API, api, session as store, type Session, type Agent, type Corridor, type Order, type Pool, type Quote, type Ramp, type Route, type BlendTreasury, type Side, type WalletStatus, type YieldInfo } from "./api";
+import { API, api, session as store, type Session, type KeyRow, type Agent, type Corridor, type Order, type Pool, type Quote, type Ramp, type Route, type BlendTreasury, type Side, type WalletStatus, type YieldInfo } from "./api";
 import { connectWallet, signXdr } from "./wallet";
 
 const CORRIDORS: { code: Corridor; flag: string; name: { en: string; es: string } }[] = [
@@ -118,8 +118,7 @@ export default function App() {
 
       {tab === "swap" && <Swap t={t} lang={lang} signedIn={sess?.address ?? null} />}
       {tab === "dashboard" && <Dashboard t={t} lang={lang} info={info} />}
-      {tab === "developers" && <Developers t={t} info={info} />}
-      {tab === "developers" && <ApiKeyCard lang={lang} onSession={(x) => { store.set(x); setSess(x); }} />}
+      {tab === "developers" && <Developers lang={lang} info={info} />}
 
       {tab === "dashboard" && (
         <div className="grid-2">
@@ -265,49 +264,6 @@ function SignIn({ lang, onSession }: { lang: Lang; onSession: (s: Session) => vo
   );
 }
 
-function ApiKeyCard({ lang, onSession }: { lang: Lang; onSession: (s: Session) => void }) {
-  const es = lang === "es";
-  const [me, setMe] = useState<{ address: string; apiKey: string; createdAt: string; requests: number; lastUsedAt?: string } | null>(null);
-  const [show, setShow] = useState(false);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    api.me().then(setMe).catch(() => {});
-  }, []);
-  const rotate = async () => {
-    const x = await api.rotate();
-    onSession(x);
-    setMe(await api.me());
-  };
-  return (
-    <section className="card" style={{ marginTop: 16 }}>
-      <div className="sec-head">
-        <h3>{es ? "Tu API key" : "Your API key"}</h3>
-        <span className="badge">testnet</span>
-      </div>
-      {me && (
-        <>
-          <div className="keyrow mono">
-            <code>{show ? me.apiKey : `${me.apiKey.slice(0, 12)}${"•".repeat(24)}`}</code>
-            <button className="ghost xs" onClick={() => setShow(!show)}>{show ? (es ? "ocultar" : "hide") : es ? "ver" : "reveal"}</button>
-            <button className="ghost xs" onClick={() => { navigator.clipboard.writeText(me.apiKey); setCopied(true); }}>{copied ? "✓" : es ? "copiar" : "copy"}</button>
-            <button className="ghost xs" onClick={rotate}>{es ? "rotar" : "rotate"}</button>
-          </div>
-          <table className="tbl mono">
-            <tbody>
-              <tr><td className="muted">{es ? "Cuenta" : "Account"}</td><td>{me.address}</td></tr>
-              <tr><td className="muted">{es ? "Creada" : "Created"}</td><td>{me.createdAt.replace("T", " ").slice(0, 19)} UTC</td></tr>
-              <tr><td className="muted">{es ? "Solicitudes" : "Requests"}</td><td>{me.requests}</td></tr>
-            </tbody>
-          </table>
-          <pre>{`curl -X POST ${API}/orders \\
-  -H "X-API-Key: ${me.apiKey.slice(0, 12)}…" \\
-  -H "Content-Type: application/json" \\
-  -d '{"corridor":"COP","side":"offramp","usdc":100,"user":"${me.address.slice(0, 6)}…"}'`}</pre>
-        </>
-      )}
-    </section>
-  );
-}
 
 // Service icons, loaded from each service's own domain.
 const DOMAINS: Record<string, string> = {
@@ -986,44 +942,186 @@ function Dashboard({ t, lang, info }: { t: Strings; lang: Lang; info: { router: 
   );
 }
 
-function Developers({ t, info }: { t: Strings; info: { router: string } | null }) {
-  const curlQuote = `curl "${API}/quote?corridor=VES&side=onramp&usdc=200"`;
-  const curlOrder = `curl -X POST ${API}/orders \\\n  -H "Content-Type: application/json" \\\n  -d '{"corridor":"COP","side":"offramp","usdc":100,"user":"G..."}'`;
+function KeysManager({ lang }: { lang: Lang }) {
+  const es = lang === "es";
+  const [rows, setRows] = useState<KeyRow[]>([]);
+  const [name, setName] = useState("");
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [err, setErr] = useState("");
+  const load = () => api.keys().then((r) => setRows(r.keys)).catch((e) => setErr(String(e.message ?? e)));
+  useEffect(() => {
+    load();
+  }, []);
+  const create = async () => {
+    setErr("");
+    try {
+      const k = await api.createKey(name || "Default");
+      setFresh(k.secret);
+      setCopied(false);
+      setName("");
+      load();
+    } catch (e) {
+      setErr(String((e as Error).message ?? e));
+    }
+  };
+  const d = (x?: string) => (x ? x.replace("T", " ").slice(0, 16) : "—");
   return (
-    <div className="dash">
-      <section className="card">
-        <h2>{t.apiTitle}</h2>
-        <p className="muted intro">{t.apiIntro}</p>
-        <pre>{curlQuote}</pre>
-        <pre>{curlOrder}</pre>
-        <table className="tbl">
-          <tbody>
-            {[
-              ["GET", "/quote", "corridor, side, usdc → routes, best, Reflector reference"],
-              ["POST", "/orders", "{ corridor, side, usdc, user? } → order with live steps"],
-              ["GET", "/orders/:id", "status, steps, pending.xdr when the user's wallet must sign"],
-              ["POST", "/orders/:id/sign", "{ signedXdr }"],
-              ["GET", "/pool · /agents · /ramps", "pool accounting, bonded agents, ramp registry"],
-              ["GET", "/yield", "live Blend and DeFindex USDC yield (mainnet)"],
-            ].map(([m, p, d]) => (
-              <tr key={p}>
-                <td>
-                  <span className={`method ${m}`}>{m}</span>
-                </td>
-                <td>
-                  <code>{p}</code>
-                </td>
-                <td className="muted small">{d}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {info && (
-          <p className="small">
-            {t.contract}: <code>{info.router}</code>
-          </p>
-        )}
-      </section>
+    <section className="card" id="keys">
+      <div className="sec-head">
+        <h3>{es ? "API keys" : "API keys"}</h3>
+        <div className="row">
+          <input className="input" placeholder={es ? "Nombre de la key" : "Key name"} value={name} onChange={(e) => setName(e.target.value)} />
+          <button className="btn" onClick={create}>{es ? "Crear key" : "Create key"}</button>
+        </div>
+      </div>
+      {fresh && (
+        <div className="fresh">
+          <div className="small"><b>{es ? "Copia tu key ahora." : "Copy your key now."}</b> {es ? "Por seguridad no se vuelve a mostrar." : "For security it will not be shown again."}</div>
+          <div className="keyrow">
+            <code>{fresh}</code>
+            <button className="btn-ghost" onClick={() => { navigator.clipboard.writeText(fresh); setCopied(true); }}>{copied ? (es ? "Copiada" : "Copied") : es ? "Copiar" : "Copy"}</button>
+            <button className="btn-ghost" onClick={() => setFresh(null)}>{es ? "Listo" : "Done"}</button>
+          </div>
+        </div>
+      )}
+      {err && <div className="banner warn">{err}</div>}
+      <table className="tbl">
+        <thead>
+          <tr>
+            <th>{es ? "Nombre" : "Name"}</th>
+            <th>{es ? "Key" : "Key"}</th>
+            <th>{es ? "Creada" : "Created"}</th>
+            <th>{es ? "Último uso" : "Last used"}</th>
+            <th>{es ? "Solicitudes" : "Requests"}</th>
+            <th>{es ? "Estado" : "Status"}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((k) => (
+            <tr key={k.id}>
+              <td><b>{k.name}</b></td>
+              <td className="mono small">{k.prefix}••••••••</td>
+              <td className="mono small">{d(k.createdAt)}</td>
+              <td className="mono small">{d(k.lastUsedAt)}</td>
+              <td className="mono small">{k.requests}</td>
+              <td><span className={`pill ${k.revokedAt ? "off" : "on"}`}>{k.revokedAt ? (es ? "Revocada" : "Revoked") : es ? "Activa" : "Active"}</span></td>
+              <td>{!k.revokedAt && <button className="btn-link danger" onClick={() => api.revokeKey(k.id).then(load)}>{es ? "Revocar" : "Revoke"}</button>}</td>
+            </tr>
+          ))}
+          {!rows.length && (
+            <tr><td colSpan={7} className="muted small">{es ? "Aún no tienes keys. Crea una para llamar la API desde tu app." : "No keys yet. Create one to call the API from your app."}</td></tr>
+          )}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+type Doc = { id: string; method: "GET" | "POST"; path: string; title: string; desc: string; auth: boolean; params: [string, string, string][]; req: string; res: string };
+
+function Developers({ lang, info }: { lang: Lang; info: { router: string } | null }) {
+  const es = lang === "es";
+  const docs: Doc[] = [
+    {
+      id: "quote", method: "GET", path: "/quote", auth: false,
+      title: es ? "Cotizar una orden" : "Quote an order",
+      desc: es ? "Compara todas las rutas contra la tasa de Reflector y devuelve la mejor." : "Compares every route against the Reflector rate and returns the best one.",
+      params: [["corridor", "string", "VES · COP · CLP · BRL"], ["side", "string", "onramp · offramp"], ["usdc", "number", es ? "monto en USDC" : "amount in USDC"]],
+      req: `curl "${API}/quote?corridor=COP&side=offramp&usdc=100"`,
+      res: `{\n  "corridor": "COP",\n  "side": "offramp",\n  "reference": { "fiatPerUsd": 3449.24, "source": "Reflector" },\n  "best": {\n    "kind": "ramp",\n    "provider": "bitso",\n    "rate": 3422.04,\n    "fiat": 342204.17,\n    "costPct": 0.73,\n    "etaMin": 45\n  },\n  "routes": [ … ]\n}`,
+    },
+    {
+      id: "create-order", method: "POST", path: "/orders", auth: true,
+      title: es ? "Crear una orden" : "Create an order",
+      desc: es ? "Ejecuta la mejor ruta. Si envías user, cada transacción donde el usuario paga queda esperando su firma." : "Executes the best route. If you send user, every transaction the user pays waits for their signature.",
+      params: [["corridor", "string", "VES · COP · CLP · BRL"], ["side", "string", "onramp · offramp"], ["usdc", "number", es ? "monto en USDC" : "amount in USDC"], ["user", "string?", es ? "cuenta G… del usuario final" : "end user's G… account"]],
+      req: `curl -X POST ${API}/orders \\\n  -H "X-API-Key: cfx_test_…" \\\n  -H "Content-Type: application/json" \\\n  -d '{"corridor":"VES","side":"onramp","usdc":120}'`,
+      res: `{\n  "id": "a1b2c3d4",\n  "status": "running",\n  "route": { "kind": "p2p_pool", "providerName": "Agent VE-01 · Caracas" },\n  "steps": [\n    { "step": "route chosen: p2p_pool via Agent VE-01" }\n  ]\n}`,
+    },
+    {
+      id: "get-order", method: "GET", path: "/orders/:id", auth: false,
+      title: es ? "Consultar una orden" : "Retrieve an order",
+      desc: es ? "Estado y pasos con su transacción. Con status awaiting_signature, pending.xdr trae lo que el usuario debe firmar." : "Status and steps with their transaction. When status is awaiting_signature, pending.xdr holds what the user must sign.",
+      params: [["id", "string", es ? "id de la orden" : "order id"]],
+      req: `curl ${API}/orders/a1b2c3d4`,
+      res: `{\n  "id": "a1b2c3d4",\n  "status": "completed",\n  "steps": [\n    { "step": "Trustless Work: escrow created", "hash": "b418ee7f…" },\n    { "step": "order completed; agent repaid the pool plus 0.6 USDC fee", "hash": "a8a79381…" }\n  ]\n}`,
+    },
+    {
+      id: "sign", method: "POST", path: "/orders/:id/sign", auth: true,
+      title: es ? "Enviar una firma" : "Submit a signature",
+      desc: es ? "Devuelve el XDR firmado por la wallet del usuario y la orden continúa." : "Send back the XDR signed by the user's wallet and the order continues.",
+      params: [["signedXdr", "string", es ? "XDR firmado" : "signed XDR"]],
+      req: `curl -X POST ${API}/orders/a1b2c3d4/sign \\\n  -H "X-API-Key: cfx_test_…" \\\n  -H "Content-Type: application/json" \\\n  -d '{"signedXdr":"AAAA…"}'`,
+      res: `{ "id": "a1b2c3d4", "status": "running" }`,
+    },
+    {
+      id: "pool", method: "GET", path: "/pool", auth: false,
+      title: es ? "Estado del pool" : "Pool state",
+      desc: es ? "Activos, liquidez, crédito vigente, comisiones y valor de la cuota, leídos del contrato." : "Assets, liquidity, outstanding credit, fees and share value, read from the contract.",
+      params: [],
+      req: `curl ${API}/pool`,
+      res: `{\n  "totalAssets": 5003.6,\n  "liquidity": 5003.6,\n  "outstanding": 0,\n  "shareValue": 1.00072,\n  "feesEarned": 3.6\n}`,
+    },
+  ];
+  return (
+    <div className="docs">
+      <aside className="docs-nav">
+        <a href="#keys">API keys</a>
+        <a href="#auth">{es ? "Autenticación" : "Authentication"}</a>
+        <div className="docs-sec">{es ? "Endpoints" : "Endpoints"}</div>
+        {docs.map((d) => (
+          <a key={d.id} href={`#${d.id}`}>
+            <span className={`m ${d.method}`}>{d.method}</span> {d.path}
+          </a>
+        ))}
+      </aside>
+      <div className="docs-main">
+        <KeysManager lang={lang} />
+        <section className="card doc" id="auth">
+          <div className="doc-l">
+            <h2>{es ? "Autenticación" : "Authentication"}</h2>
+            <p>{es ? "Envía tu API key en el encabezado X-API-Key. Las escrituras la exigen; las lecturas y cotizaciones son públicas." : "Send your API key in the X-API-Key header. Writes require it; reads and quotes are public."}</p>
+            <table className="tbl">
+              <tbody>
+                <tr><td className="muted">Base URL</td><td className="mono small">{API}</td></tr>
+                <tr><td className="muted">{es ? "Red" : "Network"}</td><td className="mono small">Stellar testnet</td></tr>
+                <tr><td className="muted">Router</td><td className="mono small">{info?.router ?? "…"}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <pre className="doc-code">{`curl ${API}/pool \\\n  -H "X-API-Key: cfx_test_…"`}</pre>
+        </section>
+        {docs.map((d) => (
+          <section key={d.id} className="card doc" id={d.id}>
+            <div className="doc-l">
+              <div className="doc-title">
+                <span className={`m ${d.method}`}>{d.method}</span>
+                <code>{d.path}</code>
+                {d.auth && <span className="pill">X-API-Key</span>}
+              </div>
+              <h2>{d.title}</h2>
+              <p>{d.desc}</p>
+              {!!d.params.length && (
+                <table className="tbl params">
+                  <tbody>
+                    {d.params.map(([n, ty, de]) => (
+                      <tr key={n}><td className="mono"><b>{n}</b></td><td className="mono muted small">{ty}</td><td className="small">{de}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <div className="doc-r">
+              <div className="code-h">{es ? "Petición" : "Request"}</div>
+              <pre className="doc-code">{d.req}</pre>
+              <div className="code-h">{es ? "Respuesta" : "Response"}</div>
+              <pre className="doc-code">{d.res}</pre>
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
