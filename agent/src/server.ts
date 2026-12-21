@@ -8,6 +8,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { referenceRate } from "./reflector.ts";
 import * as chain from "./chain.ts";
 import { twEnabled } from "./tw.ts";
+import * as blend from "./blend.ts";
 
 function send(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, {
@@ -71,6 +72,26 @@ const server = createServer(async (req, res) => {
       submitSignature(sign[1], String(b.signedXdr ?? ""));
       return send(res, 200, runs.get(sign[1]));
     }
+    // Treasury idle allocation in Blend (testnet): real supply and withdraw from the treasury wallet.
+    if (path === "/treasury/blend" || path.startsWith("/treasury/blend/")) {
+      const kp = WALLETS.treasury;
+      if (!kp) return send(res, 400, { error: "TREASURY_SECRET missing: run npm run setup" });
+      const action = path.split("/")[3];
+      let hash: string | undefined;
+      if (req.method === "POST" && action === "faucet") hash = await blend.blendFaucet(kp);
+      else if (req.method === "POST" && (action === "supply" || action === "withdraw")) {
+        const usdc = Number((await body(req)).usdc);
+        if (!(usdc > 0)) return send(res, 400, { error: "usdc must be > 0" });
+        hash = action === "supply" ? await blend.blendSupply(kp, usdc) : await blend.blendWithdraw(kp, usdc);
+      } else if (!(req.method === "GET" && !action)) return send(res, 404, { error: "not found" });
+      const position = await blend.blendPosition(kp.publicKey());
+      return send(res, 200, {
+        treasury: kp.publicKey(),
+        ...position,
+        ...(hash ? { hash, link: `${TESTNET.explorer}/tx/${hash}` } : {}),
+        note: "Blend testnet runs its own test USDC; on mainnet Blend's reserve is Circle USDC, the asset the router holds.",
+      });
+    }
     if (req.method === "GET" && path === "/yield") {
       const [sources, pool] = await Promise.all([yieldSources(), chain.poolState()]);
       const blend = sources.find((s) => s.protocol === "Blend");
@@ -78,7 +99,7 @@ const server = createServer(async (req, res) => {
         sources,
         idleUsdc: pool.liquidity,
         idleYieldPerYearUsdc: blend?.aprPct ? Math.round(pool.liquidity * blend.aprPct) / 100 : 0,
-        note: "Read live from Stellar mainnet. The pool runs on testnet, so nothing is deposited.",
+        note: "Mainnet rates read live. The treasury allocation below is a real deposit in Blend testnet.",
       });
     }
     const w = path.match(/^\/wallet\/(G[A-Z2-7]{55})(?:\/(trustline|test-usdc|friendbot))?$/);

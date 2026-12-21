@@ -163,3 +163,6 @@ pre { background: #2b2622; color: #f5efe7; padding: 14px; border-radius: 12px; o
 .method { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--sand); color: var(--muted); }
 .method.POST { background: var(--accent-soft); color: #1f78c8; }
 .card code { font-size: 12.5px; }
+.blend-actions { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; flex-wrap: wrap; }
+.amount.sm { margin-top: 0; padding: 0 12px; width: 160px; }
+.amount.sm input { font-size: 16px; padding: 8px 0; }
