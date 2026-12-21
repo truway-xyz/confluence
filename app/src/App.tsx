@@ -28,7 +28,7 @@ export default function App() {
 
   return (
     <>
-    <Mesh tall={tab === "swap"} />
+    <NetworkBar />
     <div className={`shell view-${tab}`}>
       <header className="top">
         <div className="brand">
@@ -54,17 +54,19 @@ export default function App() {
         </div>
       </header>
 
-      {tab !== "swap" && (
-        <div className="hero-title reveal">
-          <p className="kicker">{tab === "dashboard" ? (lang === "es" ? "Panel técnico" : "Technical dashboard") : "API"}</p>
-          <h1>
-            {tab === "dashboard"
-              ? lang === "es" ? <>Un pool, <span>todo en la cadena.</span></> : <>One pool, <span>all on-chain.</span></>
-              : lang === "es" ? <>Una API, <span>cualquier app.</span></> : <>One API, <span>any app.</span></>}
-          </h1>
-          <p className="lead">{t.tagline}</p>
-        </div>
-      )}
+      <div className="page-head">
+        <p className="kicker">
+          {tab === "swap" ? "VES · COP · CLP · BRL ↔ USDC" : tab === "dashboard" ? (lang === "es" ? "Panel técnico" : "Technical dashboard") : "REST API"}
+        </p>
+        <h1>
+          {tab === "swap"
+            ? lang === "es" ? "Liquidez para entrar y salir de USDC en LatAm, con la mejor ruta." : "Liquidity routing for LatAm cash-in and cash-out."
+            : tab === "dashboard"
+              ? lang === "es" ? "Pool, agentes, rampas y rendimiento, leídos de la cadena." : "Pool, agents, ramps and yield, read from the chain."
+              : lang === "es" ? "Una API para cualquier app." : "One API for any app."}
+        </h1>
+        <p className="lead">{t.tagline}</p>
+      </div>
 
       {apiDown && (
         <div className="banner warn">
@@ -76,7 +78,10 @@ export default function App() {
       {tab === "dashboard" && <Dashboard t={t} lang={lang} info={info} />}
       {tab === "developers" && <Developers t={t} info={info} />}
 
-      <Powered lang={lang} />
+      <div className="grid-2">
+        <Activity lang={lang} />
+        <Contracts lang={lang} />
+      </div>
       <footer className="foot">
         {lang === "es" ? "Demo en Stellar testnet. No usar con dinero real." : "Demo on Stellar testnet. Do not use real money."}
       </footer>
@@ -86,32 +91,8 @@ export default function App() {
 }
 
 // ------------------------------------------------------------- visual layer
-// Immersive hero layer and brand mark by Jairo Amaya, ported from his web prototype.
+// Brand mark by Jairo Amaya.
 
-function Mesh({ tall }: { tall: boolean }) {
-  useEffect(() => {
-    const root = document.documentElement.style;
-    const move = (e: PointerEvent) => {
-      root.setProperty("--mx", `${e.clientX}px`);
-      root.setProperty("--my", `${e.clientY + window.scrollY}px`);
-    };
-    const scroll = () => document.body.classList.toggle("scrolled", window.scrollY > 40);
-    window.addEventListener("pointermove", move, { passive: true });
-    window.addEventListener("scroll", scroll, { passive: true });
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("scroll", scroll);
-    };
-  }, []);
-  return (
-    <div className={`mesh${tall ? " tall" : ""}`} aria-hidden>
-      <div className="blob b1" />
-      <div className="blob b2" />
-      <div className="blob b3" />
-      <div className="cursor-glow" />
-    </div>
-  );
-}
 
 function useReveal(dep: unknown) {
   useEffect(() => {
@@ -124,6 +105,161 @@ function useReveal(dep: unknown) {
       io.disconnect();
     };
   }, [dep]);
+}
+
+const RPC = "https://soroban-testnet.stellar.org";
+
+function NetworkBar() {
+  const [net, setNet] = useState<{ ledger: number; ms: number; ok: boolean } | null>(null);
+  useEffect(() => {
+    const tick = async () => {
+      const t0 = performance.now();
+      try {
+        const r = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }) });
+        const j = await r.json();
+        setNet({ ledger: j.result.sequence, ms: Math.round(performance.now() - t0), ok: true });
+      } catch {
+        setNet((n) => ({ ledger: n?.ledger ?? 0, ms: 0, ok: false }));
+      }
+    };
+    tick();
+    const id = setInterval(tick, 5000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="netbar">
+      <span className={`dot${net?.ok ? " ok" : ""}`} />
+      <span>Stellar testnet</span>
+      <span className="sep">·</span>
+      <span>ledger <b>{net ? net.ledger.toLocaleString() : "…"}</b></span>
+      <span className="sep">·</span>
+      <span>RPC {net?.ok ? `${net.ms} ms` : "…"}</span>
+      <span className="sep">·</span>
+      <span>oracle Reflector (mainnet)</span>
+    </div>
+  );
+}
+
+function DecisionTrace({ lang, quote }: { lang: Lang; quote: Quote | null }) {
+  const es = lang === "es";
+  const sorted = quote ? [...quote.routes].sort((a, b) => Number(b.available) - Number(a.available) || a.score - b.score) : [];
+  return (
+    <section className="card trace">
+      <div className="sec-head">
+        <h3>{es ? "Traza de decisión del agente" : "Agent decision trace"}</h3>
+        <span className="badge">{quote ? `${quote.routes.length} ${es ? "rutas" : "routes"}` : "…"}</span>
+      </div>
+      {!quote ? (
+        <p className="muted small">{es ? "Cotizando…" : "Quoting…"}</p>
+      ) : (
+        <pre className="trace-log">
+          {`> quote ${quote.side} ${quote.usdc} USDC ${quote.corridor}
+> reference  ${fmt(quote.reference.fiatPerUsd, 4)} ${quote.corridor}/USD  (Reflector)
+> score = cost% + risk% + eta·0.2/60
+`}
+          {sorted.map((r) => {
+            const win = quote.best && r.kind === quote.best.kind && r.provider === quote.best.provider;
+            return (
+              <span key={r.kind + r.provider} className={win ? "win" : r.available ? "" : "off"}>
+                {`${win ? "✓" : r.available ? "·" : "✗"} ${(r.kind + " " + r.providerName).padEnd(26).slice(0, 26)} cost ${fmt(r.costPct, 2).padStart(5)}%  eta ${String(r.etaMin).padStart(3)}m  ${r.available ? "score " + fmt(r.score, 3) : "unavailable"}
+`}
+              </span>
+            );
+          })}
+          {quote.best ? `> route ${quote.best.kind} via ${quote.best.providerName}` : "> no route"}
+        </pre>
+      )}
+    </section>
+  );
+}
+
+function OracleTable({ lang }: { lang: Lang }) {
+  const refs = useLoad(api.references, 60000);
+  return (
+    <section className="card">
+      <div className="sec-head">
+        <h3>{lang === "es" ? "Oráculo Reflector" : "Reflector oracle"}</h3>
+        <span className="badge">mainnet</span>
+      </div>
+      <table className="tbl mono">
+        <tbody>
+          {CORRIDORS.map((c) => {
+            const r = refs?.find((x) => x.corridor === c.code);
+            return (
+              <tr key={c.code}>
+                <td><b>{c.code}</b>/USD</td>
+                <td className="num">{r ? fmt(r.fiatPerUsd, 4) : "…"}</td>
+                <td className="muted small">{r ? new Date(r.timestamp * 1000).toISOString().slice(11, 16) + " UTC" : ""}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function Activity({ lang }: { lang: Lang }) {
+  const a = useLoad(api.activity, 15000);
+  return (
+    <section className="card">
+      <div className="sec-head">
+        <h3>{lang === "es" ? "Actividad en cadena del router" : "Router on-chain activity"}</h3>
+        <span className="badge">{a ? `ledger ${a.latestLedger.toLocaleString()}` : "…"}</span>
+      </div>
+      <table className="tbl mono">
+        <tbody>
+          {a?.events.slice(0, 10).map((e) => (
+            <tr key={e.tx + e.event + e.ledger}>
+              <td className="muted">{e.ledger.toLocaleString()}</td>
+              <td><b>{e.event}</b></td>
+              <td><a href={e.link} target="_blank" rel="noreferrer">{e.tx.slice(0, 10)}…</a></td>
+            </tr>
+          ))}
+          {a && !a.events.length && (
+            <tr><td className="muted small">{lang === "es" ? "Sin eventos en las últimas ~14 h." : "No events in the last ~14 h."}</td></tr>
+          )}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function Contracts({ lang }: { lang: Lang }) {
+  const info = useLoad(api.info);
+  const [copied, setCopied] = useState("");
+  return (
+    <section className="card">
+      <div className="sec-head">
+        <h3>{lang === "es" ? "Contratos verificables" : "Verifiable contracts"}</h3>
+      </div>
+      <table className="tbl mono">
+        <tbody>
+          {info?.contracts?.map((c) => {
+            const isId = /^C[A-Z2-7]{55}$/.test(c.id);
+            const url = `https://stellar.expert/explorer/${c.network === "mainnet" ? "public" : "testnet"}/contract/${c.id}`;
+            return (
+              <tr key={c.name}>
+                <td><b>{c.name}</b><div className="muted small">{c.role} · {c.network}</div></td>
+                <td>
+                  {isId ? (
+                    <>
+                      <a href={url} target="_blank" rel="noreferrer">{c.id.slice(0, 6)}…{c.id.slice(-6)}</a>{" "}
+                      <button className="ghost xs" onClick={() => { navigator.clipboard.writeText(c.id); setCopied(c.id); }}>
+                        {copied === c.id ? "✓" : lang === "es" ? "copiar" : "copy"}
+                      </button>
+                    </>
+                  ) : (
+                    <span className="muted small">{c.id}</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
 }
 
 // Service icons, loaded from each service's own domain.
@@ -146,124 +282,16 @@ function SvcIcon({ id, name }: { id?: string; name: string }) {
   );
 }
 
-function Powered({ lang }: { lang: Lang }) {
-  const svcs: [string, string][] = [
-    ["Stellar", "stellar.org"],
-    ["Soroban", "stellar.org"],
-    ["Reflector", "reflector.network"],
-    ["Trustless Work", "trustlesswork.com"],
-    ["Blend", "blend.capital"],
-    ["DeFindex", "defindex.io"],
-    ["Stellar Wallets Kit", "stellarwalletskit.dev"],
-  ];
-  return (
-    <div className="powered reveal">
-      <span className="lbl">{lang === "es" ? "Con tecnología de" : "Built with"}</span>
-      {svcs.map(([n, d]) => (
-        <span key={n} className="svc">
-          <img src={favicon(d)} alt="" onError={(e) => (e.currentTarget.style.display = "none")} />
-          {n}
-        </span>
-      ))}
-    </div>
-  );
-}
 
-function HeroCopy({ lang }: { lang: Lang }) {
-  const es = lang === "es";
-  return (
-    <div className="hx-copy">
-      <p className="kicker">Venezuela · Colombia · Chile · Brasil</p>
-      <h1 className="mega">
-        {es ? <>Del dólar a tu moneda, <span>por la mejor ruta.</span></> : <>From dollars to local cash, <span>by the best route.</span></>}
-      </h1>
-      <p className="lead">
-        {es
-          ? "Un pool de liquidez, una API para cualquier app y un agente que compara agentes P2P, el pool y las rampas existentes, y deja los dólares en escrow hasta que se confirma el pago local."
-          : "One liquidity pool, one API for any app, and one agent that compares P2P agents, the pool and existing ramps, keeping the dollars in escrow until the local payment is confirmed."}
-      </p>
-      <LiveStrip lang={lang} />
-    </div>
-  );
-}
 
-function RatesBand({ lang }: { lang: Lang }) {
-  const refs = useLoad(api.references, 60000);
-  const es = lang === "es";
-  return (
-    <div className="band">
-      <div className="split reveal">
-        <h2 className="mega-2">
-          {es ? <>Cuánto vale tu dólar hoy, <span>según Reflector.</span></> : <>What a dollar is worth today, <span>per Reflector.</span></>}
-        </h2>
-        <p className="note">
-          {es
-            ? "Tasa de mercado del oráculo Reflector en Stellar. Cada ruta se compara contra ella."
-            : "Market rate from the Reflector oracle on Stellar. Every route is measured against it."}
-        </p>
-      </div>
-      <div className="stats reveal">
-        {CORRIDORS.map((c, i) => {
-          const r = refs?.find((x) => x.corridor === c.code);
-          return (
-            <div key={c.code} className={`stat${i === 0 ? " hot" : ""}`}>
-              <div className="big">{r ? fmt(r.fiatPerUsd, c.code === "BRL" ? 2 : 0) : "…"}</div>
-              <div className="dots">••••</div>
-              <b>
-                {c.flag} {c.code}
-              </b>
-              <span>{es ? `por 1 USD · ${c.name.es}` : `per 1 USD · ${c.name.en}`}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
-function HowBand({ lang }: { lang: Lang }) {
-  const es = lang === "es";
-  const steps = es
-    ? [
-        ["Cotiza", "El agente compara agentes P2P, el pool y las rampas contra la tasa de Reflector, y elige la mejor ruta."],
-        ["Custodia", "Los dólares quedan en un escrow de Trustless Work mientras se paga la moneda local: Pago Móvil, Bre-B o Pix."],
-        ["Libera", "Con el pago confirmado se liberan, el agente devuelve el crédito al pool con su comisión y cada paso queda en la cadena."],
-      ]
-    : [
-        ["Quote", "The agent weighs P2P agents, the pool and ramps against the Reflector rate and picks the best route."],
-        ["Escrow", "The dollars sit in a Trustless Work escrow while the local payment goes out: Pago Móvil, Bre-B or Pix."],
-        ["Release", "Once the payment is confirmed they are released, the agent repays the pool plus its fee, and every step is on-chain."],
-      ];
-  return (
-    <div className="band-dark">
-      <div className="split reveal">
-        <p className="note light">
-          {es ? "El dinero nunca queda en el aire: está en custodia hasta que el pago local se confirma." : "Money is never in the air: it stays in escrow until the local payment is confirmed."}
-        </p>
-        <h2 className="mega-2 light">
-          {es ? <>¿Cómo funciona <span>una orden?</span></> : <>How does <span>an order work?</span></>}
-        </h2>
-      </div>
-      <div className="steps-band reveal">
-        {steps.map(([h, p], i) => (
-          <article key={h} className={`step${i === 0 ? " hot" : ""}`}>
-            <i>0{i + 1}</i>
-            <h3>{h}</h3>
-            <p>{p}</p>
-            <span className="go">→</span>
-          </article>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function Logo() {
   // "Arco partido" mark by Jairo Amaya.
   return (
     <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden>
-      <path d="M6 22A14 14 0 0 1 20 8h10v28.1A20 20 0 0 0 12 56H6Z" fill="#FFFFFF" />
-      <path d="M34 8h10a14 14 0 0 1 14 14v34h-6A20 20 0 0 0 34 36.1Z" fill="#81A2F0" />
+      <path d="M6 22A14 14 0 0 1 20 8h10v28.1A20 20 0 0 0 12 56H6Z" fill="#E6EAF5" />
+      <path d="M34 8h10a14 14 0 0 1 14 14v34h-6A20 20 0 0 0 34 36.1Z" fill="#2F9BFF" />
     </svg>
   );
 }
@@ -374,8 +402,8 @@ function Swap({ t, lang }: { t: Strings; lang: Lang }) {
 
   return (
     <>
-    <div className="hero-x">
-      <div className="hx-left reveal">
+    <div className="swap-grid">
+      <div className="col">
         {order ? (
           <section className="card progress">
             <OrderView
@@ -389,10 +417,11 @@ function Swap({ t, lang }: { t: Strings; lang: Lang }) {
             />
           </section>
         ) : (
-          <HeroCopy lang={lang} />
+          <DecisionTrace lang={lang} quote={quote} />
         )}
+        <OracleTable lang={lang} />
       </div>
-      <section className="card swap glass reveal">
+      <section className="card swap">
         <div className="seg">
           <button className={side === "onramp" ? "on" : ""} onClick={() => setSide("onramp")}>
             {t.cashIn}
@@ -406,7 +435,7 @@ function Swap({ t, lang }: { t: Strings; lang: Lang }) {
         <div className="chips">
           {CORRIDORS.map((x) => (
             <button key={x.code} className={corridor === x.code ? "chip on" : "chip"} onClick={() => setCorridor(x.code)}>
-              <span>{x.flag}</span> {x.code}
+              {x.code}
             </button>
           ))}
         </div>
@@ -527,8 +556,6 @@ function Swap({ t, lang }: { t: Strings; lang: Lang }) {
       </section>
 
     </div>
-    <RatesBand lang={lang} />
-    <HowBand lang={lang} />
     </>
   );
 }

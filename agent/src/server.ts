@@ -9,6 +9,9 @@ import { referenceRate } from "./reflector.ts";
 import * as chain from "./chain.ts";
 import { twEnabled } from "./tw.ts";
 import * as blend from "./blend.ts";
+import { BLEND_TESTNET } from "./blend.ts";
+import { REFLECTOR, USDC } from "./config.ts";
+import { rpc as sorobanRpc, scValToNative } from "@stellar/stellar-sdk";
 
 function send(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, {
@@ -49,6 +52,13 @@ const server = createServer(async (req, res) => {
         explorer: `${TESTNET.explorer}/contract/${ROUTER_ID}`,
         escrow: twEnabled() ? "trustless-work" : "simulated",
         corridors: CORRIDORS,
+        contracts: [
+          { name: "Confluence router", id: ROUTER_ID, network: "testnet", role: "pool, bonds, ramps, orders" },
+          { name: "USDC (Circle)", id: USDC.contract, network: "testnet", role: "settlement asset" },
+          { name: "Reflector FX oracle", id: REFLECTOR.fxOracle, network: "mainnet", role: "reference rates" },
+          { name: "Blend pool", id: BLEND_TESTNET.pool, network: "testnet", role: "treasury idle yield" },
+          { name: "Trustless Work", id: "single-release escrow per order", network: "testnet", role: "P2P escrow" },
+        ],
       });
     }
     if (req.method === "GET" && path === "/reference") {
@@ -91,6 +101,18 @@ const server = createServer(async (req, res) => {
         ...(hash ? { hash, link: `${TESTNET.explorer}/tx/${hash}` } : {}),
         note: "Blend testnet runs its own test USDC; on mainnet Blend's reserve is Circle USDC, the asset the router holds.",
       });
+    }
+    // On-chain activity: the router's latest contract events, read from Stellar RPC.
+    if (req.method === "GET" && path === "/activity") {
+      const server = new sorobanRpc.Server(TESTNET.rpcUrl);
+      const latest = await server.getLatestLedger();
+      const startLedger = Math.max(latest.sequence - 10_000, 1);
+      const ev = await server.getEvents({ startLedger, filters: [{ type: "contract", contractIds: [ROUTER_ID] }], limit: 200 });
+      const rows = ev.events.slice(-25).reverse().map((e) => {
+        const topic = e.topic.map((t) => { try { return scValToNative(t); } catch { return "?"; } });
+        return { ledger: e.ledger, at: e.ledgerClosedAt, tx: e.txHash, event: String(topic[0] ?? "event"), link: `${TESTNET.explorer}/tx/${e.txHash}` };
+      });
+      return send(res, 200, { latestLedger: latest.sequence, events: rows });
     }
     if (req.method === "GET" && path === "/yield") {
       const [sources, pool] = await Promise.all([yieldSources(), chain.poolState()]);
