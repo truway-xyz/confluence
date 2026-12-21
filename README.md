@@ -153,7 +153,7 @@ cd contracts && cargo test && stellar contract build
 
 ### API
 
-Sign in with a Stellar wallet to get an API key. `POST /orders` and `POST /treasury/*` require the `X-API-Key` header; quotes and reads are public.
+Sign in with a Stellar wallet, then create named API keys from the Developers view. `POST /orders` and `POST /treasury/*` require the `X-API-Key` header; quotes and reads are public.
 
 | Method | Path | What |
 |---|---|---|
@@ -163,8 +163,9 @@ Sign in with a Stellar wallet to get an API key. `POST /orders` and `POST /treas
 | POST | `/orders/:id/sign` | `{ signedXdr }` from the user's wallet |
 | GET | `/pool` · `/agents` · `/ramps` | Pool accounting, bonded agents, registered ramps |
 | POST | `/auth/challenge` | `{ address }`: SEP-10 style challenge for the wallet to sign |
-| POST | `/auth/token` | `{ signedXdr }`: verifies both signatures and returns the account's API key |
-| GET | `/me` · POST `/auth/rotate` | Key details and usage; rotate the key (`X-API-Key` required) |
+| POST | `/auth/token` | `{ signedXdr }`: verifies both signatures (SDK WebAuth) and opens a dashboard session |
+| GET · POST | `/keys` | List or create API keys (session required); a new key is shown once and stored as a SHA-256 hash |
+| POST | `/keys/:id/revoke` | Revoke a key |
 | GET | `/treasury/blend` | Treasury position in Blend testnet: supplied, wallet, APR, yield per year |
 | POST | `/treasury/blend/supply` · `/withdraw` · `/faucet` | `{ usdc }`: real supply or withdraw from the treasury wallet |
 | GET | `/yield` | Live USDC yield on Blend and DeFindex (mainnet) and what the idle pool would earn |

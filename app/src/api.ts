@@ -1,16 +1,20 @@
 export const API = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8787";
 
-export type Session = { address: string; apiKey: string; createdAt: string };
+export type Session = { address: string; session: string };
+export type KeyRow = { id: string; name: string; prefix: string; createdAt: string; lastUsedAt?: string; requests: number; revokedAt?: string };
 export const session = {
-  get: (): Session | null => JSON.parse(localStorage.getItem("cfx_session") ?? "null"),
+  get: (): Session | null => {
+    const v = JSON.parse(localStorage.getItem("cfx_session") ?? "null");
+    return v?.session ? v : null;
+  },
   set: (s: Session | null) => (s ? localStorage.setItem("cfx_session", JSON.stringify(s)) : localStorage.removeItem("cfx_session")),
 };
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const key = session.get()?.apiKey;
+  const tok = session.get()?.session;
   const res = await fetch(`${API}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(key ? { "X-API-Key": key } : {}), ...(init?.headers ?? {}) },
+    headers: { "Content-Type": "application/json", ...(tok ? { Authorization: `Bearer ${tok}` } : {}), ...(init?.headers ?? {}) },
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? res.statusText);
@@ -120,8 +124,9 @@ export type BlendTreasury = {
 export const api = {
   challenge: (address: string) => req<{ xdr: string }>("/auth/challenge", { method: "POST", body: JSON.stringify({ address }) }),
   token: (signedXdr: string) => req<Session>("/auth/token", { method: "POST", body: JSON.stringify({ signedXdr }) }),
-  me: () => req<{ address: string; apiKey: string; createdAt: string; requests: number; lastUsedAt?: string }>("/me"),
-  rotate: () => req<Session>("/auth/rotate", { method: "POST" }),
+  keys: () => req<{ address: string; keys: KeyRow[] }>("/keys"),
+  createKey: (name: string) => req<KeyRow & { secret: string }>("/keys", { method: "POST", body: JSON.stringify({ name }) }),
+  revokeKey: (id: string) => req<KeyRow>(`/keys/${id}/revoke`, { method: "POST" }),
   references: () => req<{ corridor: Corridor; fiatPerUsd: number; timestamp: number; source: string }[]>("/reference"),
   blend: () => req<BlendTreasury>("/treasury/blend"),
   blendAction: (action: "supply" | "withdraw" | "faucet", usdc = 0) =>
