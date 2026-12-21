@@ -17,7 +17,7 @@ export default function App() {
   const [entered, setEntered] = useState(false);
   const [lang, setLang] = useState<Lang>(() => (navigator.language.startsWith("es") ? "es" : "en"));
   const t = STRINGS[lang];
-  const [tab, setTab] = useState<"swap" | "dashboard" | "developers">("swap");
+  const [tab, setTab] = useState<"swap" | "dashboard" | "developers" | "docs" | "profile" | "settings">("swap");
   const [sess, setSess] = useState<Session | null>(() => store.get());
   const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => (localStorage.getItem("theme") === "dark" ? "dark" : "light"));
@@ -46,9 +46,9 @@ export default function App() {
           </div>
         </div>
         {sess && <nav className="tabs">
-          {(["swap", "dashboard", "developers"] as const).map((k) => (
+          {(["swap", "dashboard", "developers", "docs", "profile", "settings"] as const).map((k) => (
             <button key={k} className={tab === k ? "tab active" : "tab"} onClick={() => setTab(k)}>
-              {t[k]}
+              {TAB_LABEL[lang][k]}
             </button>
           ))}
         </nav>}
@@ -99,20 +99,8 @@ export default function App() {
       ) : (
       <>
       <div className="page-head">
-        <h1>
-          {tab === "swap"
-            ? lang === "es" ? "Cotizar y ejecutar una orden" : "Quote and execute an order"
-            : tab === "dashboard"
-              ? lang === "es" ? "Estado del pool y de la red" : "Pool and network state"
-              : lang === "es" ? "Referencia de la API" : "API reference"}
-        </h1>
-        <p className="lead">
-          {tab === "swap"
-            ? lang === "es" ? "Stellar testnet. Las tasas vienen de Reflector y cada paso deja una transacción verificable." : "Stellar testnet. Rates come from Reflector and every step leaves a verifiable transaction."
-            : tab === "dashboard"
-              ? lang === "es" ? "Leído del contrato router, de Blend y de Stellar RPC." : "Read from the router contract, Blend and Stellar RPC."
-              : lang === "es" ? "Las mismas llamadas que usa esta interfaz." : "The same calls this interface makes."}
-        </p>
+        <h1>{HEAD[lang][tab][0]}</h1>
+        <p className="lead">{HEAD[lang][tab][1]}</p>
       </div>
 
       {apiDown && (
@@ -123,7 +111,13 @@ export default function App() {
 
       {tab === "swap" && <Swap t={t} lang={lang} signedIn={sess?.address ?? null} />}
       {tab === "dashboard" && <Dashboard t={t} lang={lang} info={info} />}
-      {tab === "developers" && <Developers lang={lang} info={info} />}
+      {tab === "developers" && <KeysManager lang={lang} />}
+      {tab === "docs" && <Developers lang={lang} info={info} />}
+      {tab === "profile" && sess && <Profile lang={lang} address={sess.address} onKeys={() => setTab("developers")} />}
+      {tab === "settings" && (
+        <Settings lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} router={info?.router}
+          onSignOut={() => { store.set(null); setSess(null); setTab("swap"); }} />
+      )}
 
       {tab === "dashboard" && (
         <div className="grid-2">
@@ -133,9 +127,6 @@ export default function App() {
       )}
       </>
       )}
-      <footer className="foot">
-        {lang === "es" ? "Demo en Stellar testnet. No usar con dinero real." : "Demo on Stellar testnet. Do not use real money."}
-      </footer>
     </div>
     </>
   );
@@ -424,6 +415,7 @@ function Landing({ lang, onEnter }: { lang: Lang; onEnter: () => void }) {
         </p>
         <div className="hero-cta">
           <button className="primary" onClick={onEnter}>{es ? "Abrir la app" : "Launch app"}</button>
+          <a className="btn-ghost" href="https://github.com/truway-xyz/truway-bridge#for-judges-see-it-in-5-minutes" target="_blank" rel="noreferrer">Docs</a>
           <a className="btn-ghost" href="https://github.com/truway-xyz/truway-bridge" target="_blank" rel="noreferrer">GitHub</a>
         </div>
         <div className="ticker">
@@ -453,6 +445,187 @@ function Landing({ lang, onEnter }: { lang: Lang; onEnter: () => void }) {
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+type TabKey = "swap" | "dashboard" | "developers" | "docs" | "profile" | "settings";
+const TAB_LABEL: Record<Lang, Record<TabKey, string>> = {
+  en: { swap: "Swap", dashboard: "Dashboard", developers: "API keys", docs: "Docs", profile: "Profile", settings: "Settings" },
+  es: { swap: "Cambiar", dashboard: "Dashboard", developers: "API keys", docs: "Docs", profile: "Perfil", settings: "Configuración" },
+};
+const HEAD: Record<Lang, Record<TabKey, [string, string]>> = {
+  en: {
+    swap: ["Quote and execute an order", "Stellar testnet. Rates come from Reflector and every step leaves a verifiable transaction."],
+    dashboard: ["Pool and network state", "Read from the router contract, Blend and Stellar RPC."],
+    developers: ["API keys", "One key per app. The secret is shown once and stored only as a hash."],
+    docs: ["API reference", "The same calls this interface makes."],
+    profile: ["Your account", "Wallet, balances, keys and the orders this account has run."],
+    settings: ["Settings", "Language, appearance, network and session."],
+  },
+  es: {
+    swap: ["Cotizar y ejecutar una orden", "Stellar testnet. Las tasas vienen de Reflector y cada paso deja una transacción verificable."],
+    dashboard: ["Estado del pool y de la red", "Leído del contrato router, de Blend y de Stellar RPC."],
+    developers: ["API keys", "Una key por app. El secreto se muestra una vez y se guarda solo su hash."],
+    docs: ["Referencia de la API", "Las mismas llamadas que usa esta interfaz."],
+    profile: ["Tu cuenta", "Wallet, saldos, keys y las órdenes que ha ejecutado esta cuenta."],
+    settings: ["Configuración", "Idioma, apariencia, red y sesión."],
+  },
+};
+
+function Profile({ lang, address, onKeys }: { lang: Lang; address: string; onKeys: () => void }) {
+  const es = lang === "es";
+  const [ws, setWs] = useState<WalletStatus | null>(null);
+  const [keys, setKeys] = useState<KeyRow[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  useEffect(() => {
+    api.wallet(address).then(setWs).catch(() => {});
+    api.keys().then((k) => setKeys(k.keys)).catch(() => {});
+    api.orders().then((o) => setOrders(o.filter((x) => x.user === address))).catch(() => {});
+  }, [address]);
+  const active = keys.filter((k) => !k.revokedAt);
+  const volume = orders.filter((o) => o.status === "completed").reduce((a, o) => a + o.usdc, 0);
+  return (
+    <div className="profile">
+      <section className="card profile-head">
+        <div className="avatar">{address.slice(1, 3)}</div>
+        <div>
+          <div className="mono">{address}</div>
+          <a className="btn-link small" href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">
+            {es ? "Ver en Stellar Expert" : "View on Stellar Expert"} ↗
+          </a>
+        </div>
+      </section>
+      <div className="ptiles">
+        <div className="card ptile"><span>USDC</span><b>{ws ? fmt(ws.usdc) : "…"}</b></div>
+        <div className="card ptile"><span>{es ? "Órdenes" : "Orders"}</span><b>{orders.length}</b></div>
+        <div className="card ptile"><span>{es ? "Volumen completado" : "Completed volume"}</span><b>{fmt(volume)} USDC</b></div>
+        <div className="card ptile"><span>API keys</span><b>{active.length}</b><button className="btn-link small" onClick={onKeys}>{es ? "Gestionar" : "Manage"} →</button></div>
+      </div>
+      <section className="card">
+        <div className="sec-head"><h3>{es ? "Tus órdenes" : "Your orders"}</h3></div>
+        {orders.length ? (
+          <table className="tbl">
+            <thead><tr><th>ID</th><th>{es ? "Corredor" : "Corridor"}</th><th>{es ? "Tipo" : "Side"}</th><th>USDC</th><th>{es ? "Ruta" : "Route"}</th><th>{es ? "Estado" : "Status"}</th></tr></thead>
+            <tbody>
+              {orders.map((o) => (
+                <tr key={o.id}>
+                  <td className="mono small">{o.id}</td>
+                  <td>{FLAG[o.corridor]} {o.corridor}</td>
+                  <td>{o.side === "onramp" ? (es ? "Compra" : "Buy") : (es ? "Venta" : "Sell")}</td>
+                  <td className="mono">{fmt(o.usdc)}</td>
+                  <td className="small">{o.route.providerName}</td>
+                  <td><span className={`pill ${o.status}`}>{o.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted small">{es ? "Esta cuenta aún no ha ejecutado órdenes. Hazlo desde Cambiar." : "No orders from this account yet. Run one from Swap."}</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Settings(p: {
+  lang: Lang; setLang: (l: Lang) => void; theme: "light" | "dark"; setTheme: (t: "light" | "dark") => void; router?: string; onSignOut: () => void;
+}) {
+  const es = p.lang === "es";
+  const Row = ({ k, d, children }: { k: string; d: string; children: React.ReactNode }) => (
+    <div className="set-row">
+      <div><b>{k}</b><p className="muted small">{d}</p></div>
+      <div>{children}</div>
+    </div>
+  );
+  return (
+    <section className="card settings-page">
+      <Row k={es ? "Idioma" : "Language"} d={es ? "Interfaz y textos de las rutas." : "Interface and route explanations."}>
+        <div className="seg sm">
+          {(["es", "en"] as const).map((l) => (
+            <button key={l} className={p.lang === l ? "on" : ""} onClick={() => p.setLang(l)}>{l === "es" ? "Español" : "English"}</button>
+          ))}
+        </div>
+      </Row>
+      <Row k={es ? "Apariencia" : "Appearance"} d={es ? "Paleta clara u oscura de Truway." : "Truway light or dark palette."}>
+        <div className="seg sm">
+          {(["light", "dark"] as const).map((m) => (
+            <button key={m} className={p.theme === m ? "on" : ""} onClick={() => p.setTheme(m)}>{m === "light" ? (es ? "Claro" : "Light") : (es ? "Oscuro" : "Dark")}</button>
+          ))}
+        </div>
+      </Row>
+      <Row k={es ? "Red" : "Network"} d={es ? "Contratos resueltos desde deployments.json." : "Contracts resolved from deployments.json."}>
+        <span className="mono small">Stellar testnet</span>
+      </Row>
+      <Row k="API" d={es ? "Base de todas las llamadas." : "Base for every call."}>
+        <span className="mono small">{API}</span>
+      </Row>
+      <Row k="Router" d={es ? "Contrato Soroban de Confluence." : "Confluence Soroban contract."}>
+        {p.router ? <a className="mono small btn-link" href={`https://stellar.expert/explorer/testnet/contract/${p.router}`} target="_blank" rel="noreferrer">{short(p.router)} ↗</a> : "…"}
+      </Row>
+      <Row k={es ? "Sesión" : "Session"} d={es ? "Firmada con tu wallet; dura 12 horas." : "Signed with your wallet; lasts 12 hours."}>
+        <button className="btn-ghost" onClick={p.onSignOut}>{es ? "Cerrar sesión" : "Sign out"}</button>
+      </Row>
+    </section>
+  );
+}
+
+// Animates the number inside a formatted string when it changes.
+function CountUp({ text }: { text: string }) {
+  const m = text.match(/^([\d,]+(?:\.\d+)?)(.*)$/);
+  const target = m ? Number(m[1].replace(/,/g, "")) : NaN;
+  const dec = m && m[1].includes(".") ? m[1].split(".")[1].length : 0;
+  const [v, setV] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (isNaN(target)) return;
+    const start = performance.now(), a = from.current;
+    let raf = 0;
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - start) / 900);
+      const e = 1 - Math.pow(1 - k, 3);
+      setV(a + (target - a) * e);
+      if (k < 1) raf = requestAnimationFrame(tick);
+      else from.current = target;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  if (isNaN(target)) return <>{text}</>;
+  return <>{v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}{m![2]}</>;
+}
+
+function PoolMix({ pool, lang }: { pool: Pool; lang: Lang }) {
+  const es = lang === "es";
+  const total = Math.max(1, pool.liquidity + pool.outstanding + pool.bonds);
+  const parts = [
+    { k: es ? "Liquidez disponible" : "Available liquidity", v: pool.liquidity, c: "var(--accent)" },
+    { k: es ? "Prestado a agentes" : "Lent to agents", v: pool.outstanding, c: "var(--brass)" },
+    { k: es ? "Bonos que respaldan el crédito" : "Bonds backing credit", v: pool.bonds, c: "color-mix(in srgb, var(--ink) 35%, transparent)" },
+  ];
+  const util = (pool.outstanding / Math.max(1, pool.totalAssets)) * 100;
+  const coverage = pool.outstanding ? pool.bonds / pool.outstanding : null;
+  return (
+    <div className="card mix rise">
+      <div className="sec-head">
+        <h3>{es ? "Composición del pool" : "Pool composition"}</h3>
+        <span className="live"><i />{es ? "en vivo · cada 10 s" : "live · every 10 s"}</span>
+      </div>
+      <div className="mix-bar">
+        {parts.map((p) => (
+          <i key={p.k} style={{ width: `${(p.v / total) * 100}%`, background: p.c }} title={`${p.k}: ${fmt(p.v)} USDC`} />
+        ))}
+      </div>
+      <div className="mix-legend">
+        {parts.map((p) => (
+          <span key={p.k}><i style={{ background: p.c }} />{p.k} <b>{fmt(p.v)}</b></span>
+        ))}
+      </div>
+      <div className="mix-kpis">
+        <div><span>{es ? "Utilización" : "Utilization"}</span><b>{util.toFixed(1)}%</b><div className="gauge"><i style={{ width: `${Math.min(100, util)}%` }} /></div></div>
+        <div><span>{es ? "Rendimiento de la cuota" : "Share return"}</span><b>+{((pool.shareValue - 1) * 100).toFixed(3)}%</b><div className="gauge"><i style={{ width: `${Math.min(100, (pool.shareValue - 1) * 2000)}%` }} /></div></div>
+        <div><span>{es ? "Cobertura de bonos" : "Bond coverage"}</span><b>{coverage === null ? "∞" : `${coverage.toFixed(1)}×`}</b><div className="gauge"><i style={{ width: "100%" }} /></div></div>
+      </div>
     </div>
   );
 }
@@ -1011,13 +1184,14 @@ function Dashboard({ t, lang, info }: { t: Strings; lang: Lang; info: { router: 
           )}
         </div>
         <div className="tiles">
-          {tiles.map(([k, v]) => (
-            <div key={k} className="tile">
+          {tiles.map(([k, v], i) => (
+            <div key={k} className="tile rise" style={{ animationDelay: `${i * 60}ms` }}>
               <span>{k}</span>
-              <b>{v}</b>
+              <b><CountUp text={v} /></b>
             </div>
           ))}
         </div>
+        {pool && <PoolMix pool={pool} lang={lang} />}
       </section>
 
       <section className="card">
@@ -1265,7 +1439,6 @@ function Developers({ lang, info }: { lang: Lang; info: { router: string } | nul
   return (
     <div className="docs">
       <aside className="docs-nav">
-        <a href="#keys">API keys</a>
         <a href="#auth">{es ? "Autenticación" : "Authentication"}</a>
         <div className="docs-sec">{es ? "Endpoints" : "Endpoints"}</div>
         {docs.map((d) => (
@@ -1275,7 +1448,6 @@ function Developers({ lang, info }: { lang: Lang; info: { router: string } | nul
         ))}
       </aside>
       <div className="docs-main">
-        <KeysManager lang={lang} />
         <section className="card doc" id="auth">
           <div className="doc-l">
             <h2>{es ? "Autenticación" : "Authentication"}</h2>
