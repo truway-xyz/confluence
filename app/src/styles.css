@@ -241,3 +241,17 @@ pre { background: var(--code-bg); color: var(--code-ink); border: 1px solid var(
 .why { margin: 12px 0 0; line-height: 1.5; }
 .page-head { padding: 24px 0 18px; }
 .page-head h1 { font-size: 22px; }
+
+.acct { font-size: 12px; color: var(--ok); }
+.settings { position: relative; }
+.menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 220px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px; box-shadow: 0 16px 40px rgba(4, 11, 36, 0.18); display: grid; gap: 6px; }
+.menu-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); padding: 4px 6px; }
+.menu-item { border: 0; background: transparent; text-align: left; padding: 8px 6px; border-radius: 6px; font-size: 13px; color: var(--bad); }
+.menu-item:hover { background: var(--panel-2); }
+.signin { display: grid; place-items: center; padding: 64px 0; }
+.signin-card { max-width: 440px; width: 100%; padding: 32px; display: grid; gap: 14px; }
+.signin-card h1 { margin: 8px 0 0; font-size: 22px; }
+.signin-card p { margin: 0; line-height: 1.6; font-size: 14px; }
+.signin-points { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.keyrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.keyrow code { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 12px; }

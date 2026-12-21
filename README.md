@@ -153,6 +153,8 @@ cd contracts && cargo test && stellar contract build
 
 ### API
 
+Sign in with a Stellar wallet to get an API key. `POST /orders` and `POST /treasury/*` require the `X-API-Key` header; quotes and reads are public.
+
 | Method | Path | What |
 |---|---|---|
 | GET | `/quote?corridor=VES&side=onramp&usdc=200` | Every route, scored, with the Reflector reference rate |
@@ -160,6 +162,9 @@ cd contracts && cargo test && stellar contract build
 | GET | `/orders/:id` | Live steps with transaction links; `pending.xdr` when the user's wallet has to sign |
 | POST | `/orders/:id/sign` | `{ signedXdr }` from the user's wallet |
 | GET | `/pool` · `/agents` · `/ramps` | Pool accounting, bonded agents, registered ramps |
+| POST | `/auth/challenge` | `{ address }`: SEP-10 style challenge for the wallet to sign |
+| POST | `/auth/token` | `{ signedXdr }`: verifies both signatures and returns the account's API key |
+| GET | `/me` · POST `/auth/rotate` | Key details and usage; rotate the key (`X-API-Key` required) |
 | GET | `/treasury/blend` | Treasury position in Blend testnet: supplied, wallet, APR, yield per year |
 | POST | `/treasury/blend/supply` · `/withdraw` · `/faucet` | `{ usdc }`: real supply or withdraw from the treasury wallet |
 | GET | `/yield` | Live USDC yield on Blend and DeFindex (mainnet) and what the idle pool would earn |
@@ -168,6 +173,10 @@ cd contracts && cargo test && stellar contract build
 ## Reused and new
 
 Written during the hackathon: the router contract, the routing agent and the app. Adapted from earlier Truway work: the share accounting of Truway's `reserve-vault` (SEP-56) and patterns from the Treasury Keeper agent runtime.
+
+## What is live and what is simulated
+
+Live on Stellar: the router contract and every order step, Trustless Work escrows, Reflector rates (mainnet), Blend supply and withdraw (testnet), wallet sign-in and signing. Simulated in this demo: the off-chain fiat legs (Pago Móvil, Bre-B, Pix, ramp payouts) and ramp fees marked as estimates in `agent/src/market.ts`; ramps are not integrated yet.
 
 ## Team
 

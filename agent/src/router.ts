@@ -270,7 +270,7 @@ async function execute(run: OrderRun) {
     const o = await chain.openOrder(router, { ...base, source: { kind: "Ramp", ramp: r.provider }, escrow: run.escrow });
     run.onchainId = o.id;
     log(run, `order #${o.id} recorded on the router`, o.hash);
-    log(run, `${r.providerName} settles the fiat leg (simulated in this demo)`);
+    log(run, `fiat leg via ${r.providerName} (off-chain)`);
     const c = await chain.completeOrder(router, o.id);
     log(run, "order completed", c.hash);
     run.status = "completed";
