@@ -1,6 +1,9 @@
 # Confluence
 
 [![CI](https://github.com/truway-xyz/truway-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/truway-xyz/truway-bridge/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/Live_demo-confluence--ece.pages.dev-1E42D8?logo=cloudflarepages&logoColor=white)](https://confluence-ece.pages.dev) [![Stellar](https://img.shields.io/badge/Stellar-testnet-040B24?logo=stellar&logoColor=white)](https://stellar.expert/explorer/testnet) [![Soroban](https://img.shields.io/badge/Soroban-soroban--sdk_29-7D00FF)](contracts/bridge-router) [![Rust](https://img.shields.io/badge/Rust-1.96-B7410E?logo=rust&logoColor=white)](contracts) [![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)](agent) [![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)](app) [![Vite](https://img.shields.io/badge/Vite-build-646CFF?logo=vite&logoColor=white)](app) [![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=nodedotjs&logoColor=white)](agent)
+
+[![Trustless Work](https://img.shields.io/badge/Trustless_Work-escrow-0E7C66)](https://www.trustlesswork.com) [![Reflector](https://img.shields.io/badge/Reflector-FX_oracle-6B4FBB)](https://reflector.network) [![Blend](https://img.shields.io/badge/Blend-yield-2F6FED)](https://www.blend.capital) [![DeFindex](https://img.shields.io/badge/DeFindex-vaults-1F2A44)](https://www.defindex.io) [![Circle](https://img.shields.io/badge/Circle-USDC-2775CA?logo=circle&logoColor=white)](https://www.circle.com/usdc) [![Stellar Wallets Kit](https://img.shields.io/badge/Stellar_Wallets_Kit-v2-0B1E3F)](https://stellarwalletskit.dev) [![Cloudflare](https://img.shields.io/badge/Cloudflare-Pages-F38020?logo=cloudflare&logoColor=white)](https://pages.cloudflare.com) [![e2e](https://img.shields.io/badge/e2e-6/6_flows_passing-2EA44F)](agent/src/e2e.ts) [![License](https://img.shields.io/badge/License-Apache_2.0-585B62)](LICENSE)
 
 **One liquidity pool for LatAm cash-in and cash-out, one API for any app, one agent that picks the best route.**
 
@@ -10,7 +13,7 @@ Built for **Build Your Bridge: Hackathon** (Stellar Chile, Stellar Türkiye, Ris
 
 ## For judges: see it in 5 minutes
 
-**Live app:** https://confluence-ece.pages.dev (landing opens without a wallet; **Launch app** asks for a testnet wallet signature). The API behind it is the same agent as `npm start`, exposed through a Cloudflare tunnel; if it is down, run it locally with the steps below.
+**Live app:** https://confluence-ece.pages.dev (landing and **Documentation** open without a wallet; **Launch app** asks for a testnet wallet signature). The API behind it is the same agent as `npm start`, exposed through a Cloudflare tunnel; if it is down, run it locally with the steps below.
 
 **You need:** Node.js 22+ and npm. A Stellar wallet extension (Freighter, xBull, Albedo, Lobstr…) on **testnet** to sign in to the app. Rust and the Stellar CLI are only needed to rebuild the contract.
 

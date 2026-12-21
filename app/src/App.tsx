@@ -15,6 +15,7 @@ const short = (a?: string) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : "");
 
 export default function App() {
   const [entered, setEntered] = useState(false);
+  const [pubDocs, setPubDocs] = useState(() => location.hash.startsWith("#docs"));
   const [lang, setLang] = useState<Lang>(() => (navigator.language.startsWith("es") ? "es" : "en"));
   const t = STRINGS[lang];
   const [tab, setTab] = useState<"swap" | "dashboard" | "developers" | "docs" | "profile" | "settings">("swap");
@@ -53,6 +54,9 @@ export default function App() {
           ))}
         </nav>}
         <span className="spacer" />
+        {!sess && (
+          <button className="tab docs-btn" onClick={() => { setEntered(false); setPubDocs(true); history.replaceState(null, "", "#docs"); }}>Docs</button>
+        )}
         {sess && (
           <button className={tab === "docs" ? "tab active docs-btn" : "tab docs-btn"} onClick={() => setTab("docs")}>
             Docs
@@ -116,7 +120,14 @@ export default function App() {
         entered ? (
           <SignIn lang={lang} onSession={(x) => { store.set(x); setSess(x); }} />
         ) : (
-          <Landing lang={lang} onEnter={() => setEntered(true)} />
+          pubDocs ? (
+            <div className="pub-docs">
+              <button className="btn-link small back" onClick={() => { setPubDocs(false); history.replaceState(null, "", " "); }}>← {lang === "es" ? "Inicio" : "Home"}</button>
+              <Developers lang={lang} info={info} />
+            </div>
+          ) : (
+            <Landing lang={lang} onEnter={() => setEntered(true)} onDocs={() => { setPubDocs(true); history.replaceState(null, "", "#docs"); scrollTo(0, 0); }} />
+          )
         )
       ) : (
       <>
@@ -408,7 +419,7 @@ function Charts({ lang, corridor, usdc, quote }: { lang: Lang; corridor: Corrido
   );
 }
 
-function Landing({ lang, onEnter }: { lang: Lang; onEnter: () => void }) {
+function Landing({ lang, onEnter, onDocs }: { lang: Lang; onEnter: () => void; onDocs: () => void }) {
   const es = lang === "es";
   const [refs, setRefs] = useState<{ corridor: Corridor; fiatPerUsd: number }[]>([]);
   useEffect(() => {
@@ -437,7 +448,7 @@ function Landing({ lang, onEnter }: { lang: Lang; onEnter: () => void }) {
         </p>
         <div className="hero-cta">
           <button className="primary" onClick={onEnter}>{es ? "Abrir la app" : "Launch app"}</button>
-          <a className="btn-ghost" href="https://github.com/truway-xyz/truway-bridge#for-judges-see-it-in-5-minutes" target="_blank" rel="noreferrer">Docs</a>
+          <button className="btn-ghost" onClick={onDocs}>{lang === "es" ? "Documentación" : "Documentation"}</button>
           <a className="btn-ghost" href="https://github.com/truway-xyz/truway-bridge" target="_blank" rel="noreferrer">GitHub</a>
         </div>
         <div className="ticker">
@@ -686,6 +697,64 @@ function ActivityChart({ lang }: { lang: Lang }) {
     </div>
   );
 }
+
+type GuideBlock = string | { code?: string; list?: string[] };
+const GUIDE: Record<Lang, { id: string; kicker: string; title: string; body: GuideBlock[] }[]> = {
+  en: [
+    { id: "overview", kicker: "Overview", title: "What Confluence does", body: [
+      "Confluence is a routing layer for cash in and cash out between local currencies and USDC on Stellar, across Venezuela (VES), Colombia (COP), Chile (CLP) and Brazil (BRL). It is not a ramp: it routes each order to the cheapest liquidity that can fill it.",
+      { list: ["One liquidity pool: treasuries deposit USDC once and earn a fee on every order the pool backs.", "One API: any app quotes and executes with a single key.", "One agent: scores every route against the Reflector rate and runs the best one with a Trustless Work escrow."] },
+    ] },
+    { id: "quickstart", kicker: "Quickstart", title: "Your first order in three calls", body: [
+      "Sign in to the app with a Stellar wallet, create an API key under API keys, then:",
+      { code: `# 1. Quote\ncurl "${API}/quote?corridor=COP&side=offramp&usdc=100"\n\n# 2. Execute\ncurl -X POST ${API}/orders \\\n  -H "X-API-Key: cfx_test_…" -H "Content-Type: application/json" \\\n  -d '{"corridor":"COP","side":"offramp","usdc":100}'\n\n# 3. Follow it until status is completed\ncurl ${API}/orders/<id>` },
+    ] },
+    { id: "routes", kicker: "Concepts", title: "Routes and how the agent picks one", body: [
+      "For every order the agent builds three kinds of route and scores them on all-in cost against the Reflector reference rate:",
+      { list: ["P2P agent with its own inventory: a bonded local agent pays or collects the fiat.", "P2P agent with pool credit: when the agent lacks inventory, the pool lends against its bond.", "Existing ramp: Bitso, MoneyGram, BlindPay, Abroad or CLPX, when they serve the corridor and side."] },
+      "The cheapest available route wins. Every unavailable route says why (no inventory, pool short, ramp inactive for that side).",
+    ] },
+    { id: "pool", kicker: "Concepts", title: "Pool, bonds and slashing", body: [
+      "Treasuries deposit USDC into the router contract and receive shares. Agents post a USDC bond; the pool extends credit up to a multiple of that bond. When an order completes, the agent repays the credit plus a fee and the share value rises.",
+      "If an agent does not repay, the contract slashes its bond to cover the pool. Idle liquidity is supplied to Blend to earn yield.",
+    ] },
+    { id: "escrow", kicker: "Concepts", title: "Escrow and order lifecycle", body: [
+      "Every P2P order runs on a single-release Trustless Work escrow: deploy, fund, mark fiat sent, approve, release. Each step is a Stellar transaction you can open on the explorer.",
+      { list: ["running: the agent is executing steps", "awaiting_signature: the end user must sign pending.xdr", "completed · defaulted · failed: final states"] },
+    ] },
+    { id: "contracts", kicker: "Network", title: "Contracts and integrations", body: [
+      "Contract IDs are never written in code: they come from deployments.json, overridden by deployments.local.json and environment variables. GET / returns the live list.",
+      { list: ["Router: Soroban contract (pool, bonds, orders)", "USDC: Circle test USDC (Stellar Asset Contract)", "Reflector: fiat oracle for VES, COP, CLP, BRL", "Blend: idle liquidity yield", "Trustless Work: order escrow", "Stellar Wallets Kit: sign-in and signing"] },
+    ] },
+  ],
+  es: [
+    { id: "overview", kicker: "Resumen", title: "Qué hace Confluence", body: [
+      "Confluence es una capa de enrutamiento para entrar y salir entre monedas locales y USDC en Stellar, en Venezuela (VES), Colombia (COP), Chile (CLP) y Brasil (BRL). No es una rampa: envía cada orden a la liquidez más barata que la puede cumplir.",
+      { list: ["Un pool de liquidez: las tesorerías depositan USDC una vez y ganan una comisión por cada orden que respalda el pool.", "Una API: cualquier app cotiza y ejecuta con una sola key.", "Un agente: puntúa cada ruta contra la tasa de Reflector y ejecuta la mejor con escrow de Trustless Work."] },
+    ] },
+    { id: "quickstart", kicker: "Inicio rápido", title: "Tu primera orden en tres llamadas", body: [
+      "Inicia sesión en la app con una wallet de Stellar, crea una API key en API keys y luego:",
+      { code: `# 1. Cotizar\ncurl "${API}/quote?corridor=COP&side=offramp&usdc=100"\n\n# 2. Ejecutar\ncurl -X POST ${API}/orders \\\n  -H "X-API-Key: cfx_test_…" -H "Content-Type: application/json" \\\n  -d '{"corridor":"COP","side":"offramp","usdc":100}'\n\n# 3. Seguirla hasta que el estado sea completed\ncurl ${API}/orders/<id>` },
+    ] },
+    { id: "routes", kicker: "Conceptos", title: "Rutas y cómo elige el agente", body: [
+      "Para cada orden el agente arma tres tipos de ruta y las puntúa por costo total contra la tasa de referencia de Reflector:",
+      { list: ["Agente P2P con inventario propio: un agente local con bono paga o recibe la moneda local.", "Agente P2P con crédito del pool: si al agente le falta inventario, el pool le presta contra su bono.", "Rampa existente: Bitso, MoneyGram, BlindPay, Abroad o CLPX, cuando cubren el corredor y el sentido."] },
+      "Gana la ruta disponible más barata. Cada ruta no disponible dice por qué (sin inventario, pool corto, rampa inactiva en ese sentido).",
+    ] },
+    { id: "pool", kicker: "Conceptos", title: "Pool, bonos y penalización", body: [
+      "Las tesorerías depositan USDC en el contrato router y reciben cuotas. Los agentes depositan un bono en USDC; el pool les da crédito hasta un múltiplo de ese bono. Cuando la orden se completa, el agente devuelve el crédito más una comisión y sube el valor de la cuota.",
+      "Si un agente no paga, el contrato toma su bono para cubrir al pool. La liquidez quieta se deposita en Blend para generar rendimiento.",
+    ] },
+    { id: "escrow", kicker: "Conceptos", title: "Escrow y ciclo de una orden", body: [
+      "Cada orden P2P corre sobre un escrow de liberación única de Trustless Work: crear, fondear, marcar pago enviado, aprobar y liberar. Cada paso es una transacción de Stellar que puedes abrir en el explorador.",
+      { list: ["running: el agente está ejecutando pasos", "awaiting_signature: el usuario debe firmar pending.xdr", "completed · defaulted · failed: estados finales"] },
+    ] },
+    { id: "contracts", kicker: "Red", title: "Contratos e integraciones", body: [
+      "Los IDs de contratos nunca están en el código: salen de deployments.json, y se sobrescriben con deployments.local.json y variables de entorno. GET / devuelve la lista en vivo.",
+      { list: ["Router: contrato Soroban (pool, bonos, órdenes)", "USDC: USDC de prueba de Circle (Stellar Asset Contract)", "Reflector: oráculo de tasas para VES, COP, CLP, BRL", "Blend: rendimiento de la liquidez quieta", "Trustless Work: escrow de cada orden", "Stellar Wallets Kit: inicio de sesión y firmas"] },
+    ] },
+  ],
+};
 
 function Logo() {
   // "Arco partido" mark by Jairo Amaya.
@@ -1497,6 +1566,11 @@ function Developers({ lang, info }: { lang: Lang; info: { router: string } | nul
   return (
     <div className="docs">
       <aside className="docs-nav">
+        <div className="docs-sec">{es ? "Guía" : "Guide"}</div>
+        {GUIDE[lang].map((g) => (
+          <a key={g.id} href={`#${g.id}`}>{g.title}</a>
+        ))}
+        <div className="docs-sec">{es ? "Referencia" : "Reference"}</div>
         <a href="#auth">{es ? "Autenticación" : "Authentication"}</a>
         <div className="docs-sec">{es ? "Endpoints" : "Endpoints"}</div>
         {docs.map((d) => (
@@ -1506,6 +1580,15 @@ function Developers({ lang, info }: { lang: Lang; info: { router: string } | nul
         ))}
       </aside>
       <div className="docs-main">
+        {GUIDE[lang].map((g) => (
+          <section key={g.id} className="card guide" id={g.id}>
+            <span className="eyebrow">{g.kicker}</span>
+            <h2>{g.title}</h2>
+            {g.body.map((b, i) =>
+              typeof b === "string" ? <p key={i}>{b}</p> : b.code ? <pre key={i} className="doc-code">{b.code}</pre> : <ul key={i}>{b.list!.map((x) => <li key={x}>{x}</li>)}</ul>,
+            )}
+          </section>
+        ))}
         <section className="card doc" id="auth">
           <div className="doc-l">
             <h2>{es ? "Autenticación" : "Authentication"}</h2>
