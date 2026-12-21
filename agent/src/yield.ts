@@ -63,7 +63,7 @@ export async function blendUsdc(): Promise<YieldSource> {
     aprPct: Math.round(supplyApr * 10_000) / 100,
     tvlUsdc: Math.round(supplied),
     status: "active",
-    detail: `USDC reserve in the reward-zone pool: utilization ${(u * 100).toFixed(1)} %, borrow APR ${(borrowApr * 100).toFixed(2)} %, backstop take ${(take * 100).toFixed(0)} %.`,
+    detail: `USDC reserve in the reward-zone pool: utilization ${(u * 100).toFixed(1)}%, borrow APR ${(borrowApr * 100).toFixed(2)}%, backstop take ${(take * 100).toFixed(0)}%.`,
   };
 }
 
