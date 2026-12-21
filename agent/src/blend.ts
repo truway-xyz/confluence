@@ -7,13 +7,13 @@
  * that token, obtained from Blend's testnet faucet, and keeps it apart from the router's USDC.
  */
 import { Horizon, Keypair, TransactionBuilder, contract } from "@stellar/stellar-sdk";
-import { TESTNET } from "./config.ts";
+import { DEPLOYMENTS, TESTNET } from "./config.ts";
 
 export const BLEND_TESTNET = {
-  pool: process.env.BLEND_POOL ?? "CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF",
-  usdc: process.env.BLEND_USDC ?? "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
-  usdcAsset: "USDC:GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56",
-  faucet: process.env.BLEND_FAUCET ?? "https://ewqw4hx7oa.execute-api.us-east-1.amazonaws.com/getAssets",
+  pool: (process.env.BLEND_POOL ?? DEPLOYMENTS.blend.pool) as string,
+  usdc: (process.env.BLEND_USDC ?? DEPLOYMENTS.blend.usdc) as string,
+  usdcAsset: DEPLOYMENTS.blend.usdcAsset as string,
+  faucet: (process.env.BLEND_FAUCET ?? DEPLOYMENTS.blend.faucet) as string,
 };
 
 const S = 1e7;

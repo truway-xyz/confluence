@@ -8,6 +8,40 @@ Built for **Build Your Bridge: Hackathon** (Stellar Chile, Stellar Türkiye, Ris
 
 > Status: hackathon build on Stellar testnet. Not audited. Do not use with real funds.
 
+## For judges: see it in 5 minutes
+
+**You need:** Node.js 22+ and npm. A Stellar wallet extension (Freighter, xBull, Albedo, Lobstr…) on **testnet** to sign in to the app. Rust and the Stellar CLI are only needed to rebuild the contract.
+
+**1. Look without installing anything.** Every claim below links to a testnet transaction on Stellar Expert: see [Live on testnet](#live-on-testnet) and [One order, end to end](#one-order-end-to-end-with-a-trustless-work-escrow).
+
+**2. Run the agent and the app** (two terminals, from the repo root):
+
+```bash
+cd agent && npm install && npm start        # API on http://localhost:8787 (uses the showcase deployment)
+cd app && npm install && npm run dev        # app on http://localhost:5173
+```
+
+Open http://localhost:5173, **sign in with your wallet** (you sign a SEP-10 style challenge; it moves no funds), then:
+- **Swap:** pick a corridor and amount; the agent quotes every route live. **Confirm** runs a real order on testnet (demo wallets if your account has no test USDC) and shows each step with its transaction.
+- **Dashboard:** pool, bonded agents, ramps, live Blend yield, the treasury's real Blend position (supply and withdraw buttons), the router's on-chain activity and every contract with an explorer link.
+- **Developers:** create an API key (shown once), then call the API from your terminal with `X-API-Key`.
+
+**3. Deploy your own and run the test suite** (about 3 minutes, all on testnet, no keys to share):
+
+```bash
+cd agent
+npm run setup      # fresh wallets, Circle test USDC, your own router, seeded pool, agents, ramps, Blend deposit
+npm run e2e        # six flows end to end; exits 1 if any check fails
+npm run quote -- COP offramp 200     # see the agent compare routes
+npm run blend -- status              # treasury position in Blend
+```
+
+`setup` writes `agent/.env.demo` (testnet keys) and `agent/deployments.local.json` (your router), both git-ignored; every command then uses your deployment. Without a `TW_API_KEY` in `agent/.env` the escrow step is simulated and labeled; with one, every P2P order runs on a real Trustless Work escrow.
+
+**4. Contract tests** (optional): `cd contracts && cargo test && stellar contract build` (Rust 1.96, target `wasm32v1-none`, Stellar CLI 27). CI runs the same on every PR.
+
+**No contract ID is written in code.** They live in [`agent/deployments.json`](agent/deployments.json) (the showcase deployment), are overridden by `deployments.local.json` after `npm run setup`, and by environment variables (`ROUTER_ID`, `USDC_ID`, `REFLECTOR_ID`, `BLEND_POOL`). The app reads them from the API.
+
 ## The problem
 
 Liquidity to move between local currency and USDC in Latin America is split across three worlds that do not talk to each other:
@@ -64,13 +98,18 @@ Confluence sits under the apps and networks that already exist: P2P marketplaces
 
 ## How it uses Stellar
 
-| Piece | Stellar building block |
-|---|---|
-| Router, pool shares, bonds, order record | Soroban contract [`contracts/bridge-router`](contracts/bridge-router/src/lib.rs) (soroban-sdk 29) |
-| Settlement asset | USDC (Stellar Asset Contract) |
-| Order escrow | Trustless Work |
-| Reference FX rates for VES, COP, CLP, BRL | Reflector fiat exchange rates oracle |
-| Passkey onboarding for users | Passkey Kit / Smart Wallets |
+| Integration | What it does in Confluence | Where |
+|---|---|---|
+| **Soroban** (soroban-sdk 29) | Router contract: treasury pool with shares, bonded P2P agents with a credit line, ramp registry, order lifecycle, slashing on default | [`contracts/bridge-router`](contracts/bridge-router/src/lib.rs) |
+| **Circle USDC** (Stellar Asset Contract) | Settlement asset for pool, bonds and orders | `deployments.json` |
+| **Trustless Work** | Single-release escrow for every P2P order: deploy, fund, mark fiat sent, approve, release | [`agent/src/tw.ts`](agent/src/tw.ts) |
+| **Reflector** | Fiat oracle (mainnet) for the VES, COP, CLP and BRL reference rates every route is scored against | [`agent/src/reflector.ts`](agent/src/reflector.ts) |
+| **Blend** | Treasury idle allocation: real supply and withdraw on testnet; live USDC supply APR from the mainnet pool | [`agent/src/blend.ts`](agent/src/blend.ts), [`agent/src/yield.ts`](agent/src/yield.ts) |
+| **DeFindex** | Reads the mainnet USDC vault as a second yield source (shown only while its strategies are active) | [`agent/src/yield.ts`](agent/src/yield.ts) |
+| **Stellar Wallets Kit** v2 | Sign-in and signing with Freighter, xBull, Albedo, Lobstr, Rabet, Hana and more | [`app/src/wallet.ts`](app/src/wallet.ts) |
+| **SEP-10 style auth** (SDK `WebAuth`) | Wallet sign-in; per-account API keys, hashed and revocable | [`agent/src/auth.ts`](agent/src/auth.ts) |
+| **Stellar RPC and Horizon** | Contract calls, router events for the activity feed, classic payments, trustlines, Friendbot | [`agent/src/chain.ts`](agent/src/chain.ts), [`agent/src/wallet.ts`](agent/src/wallet.ts) |
+| **Testnet DEX** | Path payment XLM → USDC so any new account gets test USDC | [`agent/src/wallet.ts`](agent/src/wallet.ts) |
 
 ## Repository
 
@@ -170,6 +209,11 @@ Sign in with a Stellar wallet, then create named API keys from the Developers vi
 | POST | `/treasury/blend/supply` · `/withdraw` · `/faucet` | `{ usdc }`: real supply or withdraw from the treasury wallet |
 | GET | `/yield` | Live USDC yield on Blend and DeFindex (mainnet) and what the idle pool would earn |
 | GET | `/wallet/:address` · POST `/wallet/:address/{friendbot,trustline,test-usdc}` · POST `/submit` | Helpers so a testnet wallet can try the app |
+
+## Prior work and traction
+
+- **Truway** (the team behind Confluence) runs treasuries for programs in Colombia and Venezuela on Stellar; Confluence is the cash-in and cash-out layer it needs, open to any app.
+- **Latam Caatinga Bounties (Dec 2026):** 3rd place in the ZK bounty (93/100) with Octoul FairPrice, and **Treasury Keeper** for the backend and AI agents bounty ([truway-xyz/treasury-keeper](https://github.com/truway-xyz/treasury-keeper)): an indexer, an exactly-once relayer, governed contract upgrades and agents with on-chain limits, with contract IDs resolved from versioned artifacts instead of code. Confluence follows the same rule and reuses its share accounting and agent patterns.
 
 ## Reused and new
 

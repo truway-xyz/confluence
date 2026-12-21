@@ -1,5 +1,5 @@
 import { Account, Address, Contract, Keypair, TransactionBuilder, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { REFLECTOR } from "./config.ts";
+import { REFLECTOR, DEPLOYMENTS } from "./config.ts";
 
 /**
  * Live yield for idle pool liquidity, read from Stellar mainnet (free simulations).
@@ -11,9 +11,9 @@ const server = new rpc.Server(REFLECTOR.rpcUrl);
 const reader = new Account(Keypair.random().publicKey(), "0");
 
 export const MAINNET = {
-  usdc: "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
-  blendBackstop: "CCS4AZ5ORM6VLLPJTJUFRNXWBMHOO3L5WHHRPL2ZMILE35ZDMQFHOQMJ",
-  defindexVault: "CA2FIPJ7U6BG3N7EOZFI74XPJZOEOD4TYWXFVCIO5VDCHTVAGS6F4UKK",
+  usdc: DEPLOYMENTS.mainnet.usdc as string,
+  blendBackstop: DEPLOYMENTS.mainnet.blendBackstop as string,
+  defindexVault: DEPLOYMENTS.mainnet.defindexUsdcVault as string,
 };
 
 async function read(contractId: string, method: string, ...args: xdr.ScVal[]): Promise<any> {
