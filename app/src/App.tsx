@@ -46,20 +46,42 @@ export default function App() {
           </div>
         </div>
         {sess && <nav className="tabs">
-          {(["swap", "dashboard", "developers", "docs", "profile", "settings"] as const).map((k) => (
+          {(["swap", "dashboard", "developers"] as const).map((k) => (
             <button key={k} className={tab === k ? "tab active" : "tab"} onClick={() => setTab(k)}>
               {TAB_LABEL[lang][k]}
             </button>
           ))}
         </nav>}
         <span className="spacer" />
-        {sess && <span className="acct mono">● {short(sess.address)}</span>}
-        <div className="settings">
-          <button className="ghost sm" onClick={() => setMenu(!menu)} aria-label="Settings">
-            ⚙
+        {sess && (
+          <button className={tab === "docs" ? "tab active docs-btn" : "tab docs-btn"} onClick={() => setTab("docs")}>
+            Docs
           </button>
+        )}
+        <div className="settings">
+          {sess ? (
+            <button className="acct-btn" onClick={() => setMenu(!menu)} aria-label="Account">
+              <span className="avatar sm">{sess.address.slice(1, 3)}</span>
+              <span className="mono small">{short(sess.address)}</span>
+              <span className="caret">▾</span>
+            </button>
+          ) : (
+            <button className="ghost sm" onClick={() => setMenu(!menu)} aria-label="Settings">⚙</button>
+          )}
           {menu && (
             <div className="menu" onMouseLeave={() => setMenu(false)}>
+              {sess && (
+                <>
+                  <button className="menu-item" onClick={() => { setTab("profile"); setMenu(false); }}>
+                    {lang === "es" ? "Perfil" : "Profile"}
+                  </button>
+                  <button className="menu-item" onClick={() => { setTab("developers"); setMenu(false); }}>API keys</button>
+                  <button className="menu-item" onClick={() => { setTab("settings"); setMenu(false); }}>
+                    {lang === "es" ? "Configuración" : "Settings"}
+                  </button>
+                  <div className="menu-sep" />
+                </>
+              )}
               <div className="menu-row">
                 <span>{lang === "es" ? "Idioma" : "Language"}</span>
                 <div className="lang">
@@ -630,6 +652,41 @@ function PoolMix({ pool, lang }: { pool: Pool; lang: Lang }) {
   );
 }
 
+function ActivityChart({ lang }: { lang: Lang }) {
+  const es = lang === "es";
+  const a = useLoad(api.activity, 15000);
+  const ev = a?.events ?? [];
+  const now = Date.now();
+  const N = 24, span = 60 * 60 * 1000;
+  const buckets = Array.from({ length: N }, (_, i) => ({ t: now - (N - i) * span, n: 0 }));
+  for (const e of ev) {
+    const k = Math.floor((new Date(e.at).getTime() - (now - N * span)) / span);
+    if (k >= 0 && k < N) buckets[k].n++;
+  }
+  const max = Math.max(1, ...buckets.map((b) => b.n));
+  const kinds = new Map<string, number>();
+  for (const e of ev) kinds.set(e.event, (kinds.get(e.event) ?? 0) + 1);
+  const lastHour = buckets[N - 1].n;
+  return (
+    <div className="card act rise">
+      <div className="act-head">
+        <div className="act-kpi"><span>{es ? "Transacciones del router" : "Router transactions"}</span><b><CountUp text={String(ev.length)} /></b><small>{es ? "últimas 24 h" : "last 24 h"}</small></div>
+        <div className="act-kpi"><span>{es ? "Última hora" : "Last hour"}</span><b><CountUp text={String(lastHour)} /></b><small>tx</small></div>
+        <div className="act-kpi"><span>{es ? "Tipos de evento" : "Event types"}</span><b>{kinds.size}</b><small>{[...kinds.keys()].slice(0, 3).join(" · ")}</small></div>
+        <div className="act-kpi"><span>{es ? "Último ledger" : "Latest ledger"}</span><b className="mono">{a ? a.latestLedger.toLocaleString("en-US") : "…"}</b><span className="live"><i />{es ? "en vivo" : "live"}</span></div>
+      </div>
+      <div className="act-bars">
+        {buckets.map((b, i) => (
+          <div key={i} className="act-col" title={`${new Date(b.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${b.n} tx`}>
+            <i style={{ height: `${Math.max(3, (b.n / max) * 100)}%`, animationDelay: `${i * 25}ms` }} className={b.n ? "" : "zero"} />
+          </div>
+        ))}
+      </div>
+      <div className="act-axis muted small"><span>-24 h</span><span>-12 h</span><span>{es ? "ahora" : "now"}</span></div>
+    </div>
+  );
+}
+
 function Logo() {
   // "Arco partido" mark by Jairo Amaya.
   return (
@@ -1192,6 +1249,7 @@ function Dashboard({ t, lang, info }: { t: Strings; lang: Lang; info: { router: 
           ))}
         </div>
         {pool && <PoolMix pool={pool} lang={lang} />}
+        <ActivityChart lang={lang} />
       </section>
 
       <section className="card">
