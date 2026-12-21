@@ -59,7 +59,7 @@ export async function quote(corridor: Corridor, side: Side, usdc: number): Promi
     const riskPct = round((agent.defaulted / (history + 1)) * 2, 3);
     const base = {
       provider: agent.address,
-      providerName: `${profile.name} (${profile.city})`,
+      providerName: `${profile.name} · ${profile.city}`,
       riskPct,
       etaMin: profile.etaMin,
       rails: profile.rails,
