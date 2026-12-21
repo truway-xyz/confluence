@@ -115,7 +115,10 @@ export const api = {
   blend: () => req<BlendTreasury>("/treasury/blend"),
   blendAction: (action: "supply" | "withdraw" | "faucet", usdc = 0) =>
     req<BlendTreasury>(`/treasury/blend/${action}`, { method: "POST", body: JSON.stringify({ usdc }) }),
-  info: () => req<{ router: string; explorer: string; escrow: string }>("/"),
+  info: () =>
+    req<{ router: string; explorer: string; escrow: string; contracts?: { name: string; id: string; network: string; role: string }[] }>("/"),
+  activity: () =>
+    req<{ latestLedger: number; events: { ledger: number; at: string; tx: string; event: string; link: string }[] }>("/activity"),
   quote: (corridor: Corridor, side: Side, usdc: number) =>
     req<Quote>(`/quote?corridor=${corridor}&side=${side}&usdc=${usdc}`),
   order: (body: { corridor: Corridor; side: Side; usdc: number; user?: string }) =>
