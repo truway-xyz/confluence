@@ -7,6 +7,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { blendFaucet, blendSupply } from "./blend.ts";
+import { TESTNET, USDC as USDC_CFG } from "./config.ts";
 import { createHash, randomBytes } from "node:crypto";
 import {
   Address,
@@ -23,10 +24,10 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 
-const RPC = "https://soroban-testnet.stellar.org";
-const PASS = "Test SDF Network ; September 2015";
-const USDC = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
-const USDC_SAC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+const RPC = TESTNET.rpcUrl;
+const PASS = TESTNET.passphrase;
+const USDC = new Asset(USDC_CFG.code, USDC_CFG.issuer);
+const USDC_SAC = USDC_CFG.contract;
 const U = 10_000_000n;
 
 const server = new rpc.Server(RPC);
@@ -186,7 +187,9 @@ async function main() {
     `AGENT_BRL_SECRET=${W.BRL.secret()}`,
   ].join("\n");
   writeFileSync(".env.demo", env + "\n", { mode: 0o600 });
-  console.log(`\nDone. Wrote .env.demo (testnet only). Router: https://stellar.expert/explorer/testnet/contract/${routerId}`);
+  // Your own deployment, read by config.ts ahead of the committed showcase deployment.
+  writeFileSync("deployments.local.json", JSON.stringify({ network: "testnet", router: routerId, deployedAt: new Date().toISOString() }, null, 2) + "\n");
+  console.log(`\nDone. Wrote .env.demo (testnet keys) and deployments.local.json. Router: https://stellar.expert/explorer/testnet/contract/${routerId}`);
   console.log("Next: npm run quote -- VES onramp 200   ·   npm run demo -- VES onramp 200   ·   npm start");
 }
 

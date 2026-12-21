@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
+import { readFileSync } from "node:fs";
 
 for (const f of [".env", ".env.demo"]) {
   if (existsSync(f)) process.loadEnvFile(f);
@@ -15,21 +16,31 @@ export const TESTNET = {
 };
 
 /** Reflector lives on mainnet with every corridor we need; reads are free simulations. */
+/**
+ * Contract IDs are never written in code: they come from deployments.json (the showcase
+ * deployment, committed), deployments.local.json (written by `npm run setup` for your own
+ * router) and environment variables, in that order of precedence (env wins).
+ */
+const readJson = (f: string) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {});
+const base = readJson("deployments.json");
+const local = readJson("deployments.local.json");
+export const DEPLOYMENTS = { ...base, ...local, usdc: { ...base.usdc, ...local.usdc }, reflector: { ...base.reflector, ...local.reflector }, blend: { ...base.blend, ...local.blend }, mainnet: { ...base.mainnet, ...local.mainnet } };
+
 export const REFLECTOR = {
   rpcUrl: env("MAINNET_RPC_URL", "https://mainnet.sorobanrpc.com"),
   passphrase: Networks.PUBLIC,
   // Fiat exchange rates oracle (base USD, 14 decimals). Source: developers.stellar.org oracle providers.
-  fxOracle: "CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC",
+  fxOracle: env("REFLECTOR_ID", DEPLOYMENTS.reflector.fxOracle) as string,
 };
 
-export const ROUTER_ID = env("ROUTER_ID", "CAALUPJJAKLCWW4G4NB5WQQPDKVDFCFBL3M53PDHCO4N2F2FSXWN54ED");
+export const ROUTER_ID = env("ROUTER_ID", DEPLOYMENTS.router) as string;
 
 /** Circle testnet USDC, the asset Trustless Work recognizes on testnet. */
 export const USDC = {
-  code: "USDC",
-  issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-  contract: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
-  decimals: 7,
+  code: DEPLOYMENTS.usdc.code as string,
+  issuer: env("USDC_ISSUER", DEPLOYMENTS.usdc.issuer) as string,
+  contract: env("USDC_ID", DEPLOYMENTS.usdc.contract) as string,
+  decimals: DEPLOYMENTS.usdc.decimals as number,
 };
 
 export const TW = {
