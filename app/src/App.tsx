@@ -24,13 +24,17 @@ export default function App() {
     api.info().then(setInfo).catch(() => setApiDown(true));
   }, []);
 
+  useReveal(tab);
+
   return (
-    <div className="shell">
+    <>
+    <Mesh tall={tab === "swap"} />
+    <div className={`shell view-${tab}`}>
       <header className="top">
         <div className="brand">
           <Logo />
           <div>
-            <div className="brand-name">Confluence</div>
+            <div className="brand-name">confluence</div>
             <div className="brand-sub">{t.testnet}</div>
           </div>
         </div>
@@ -50,7 +54,17 @@ export default function App() {
         </div>
       </header>
 
-      <p className="tagline">{t.tagline}</p>
+      {tab !== "swap" && (
+        <div className="hero-title reveal">
+          <p className="kicker">{tab === "dashboard" ? (lang === "es" ? "Panel técnico" : "Technical dashboard") : "API"}</p>
+          <h1>
+            {tab === "dashboard"
+              ? lang === "es" ? <>Un pool, <span>todo en la cadena.</span></> : <>One pool, <span>all on-chain.</span></>
+              : lang === "es" ? <>Una API, <span>cualquier app.</span></> : <>One API, <span>any app.</span></>}
+          </h1>
+          <p className="lead">{t.tagline}</p>
+        </div>
+      )}
 
       {apiDown && (
         <div className="banner warn">
@@ -62,20 +76,194 @@ export default function App() {
       {tab === "dashboard" && <Dashboard t={t} lang={lang} info={info} />}
       {tab === "developers" && <Developers t={t} info={info} />}
 
+      <Powered lang={lang} />
       <footer className="foot">
-        {t.builtWith} <b>Soroban</b> · <b>Reflector</b> · <b>Trustless Work</b> · <b>Blend</b> · <b>DeFindex</b> · <b>Stellar Wallets Kit</b>
+        {lang === "es" ? "Demo en Stellar testnet. No usar con dinero real." : "Demo on Stellar testnet. Do not use real money."}
       </footer>
+    </div>
+    </>
+  );
+}
+
+// ------------------------------------------------------------- visual layer
+// Immersive hero layer and brand mark by Jairo Amaya, ported from his web prototype.
+
+function Mesh({ tall }: { tall: boolean }) {
+  useEffect(() => {
+    const root = document.documentElement.style;
+    const move = (e: PointerEvent) => {
+      root.setProperty("--mx", `${e.clientX}px`);
+      root.setProperty("--my", `${e.clientY + window.scrollY}px`);
+    };
+    const scroll = () => document.body.classList.toggle("scrolled", window.scrollY > 40);
+    window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("scroll", scroll, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("scroll", scroll);
+    };
+  }, []);
+  return (
+    <div className={`mesh${tall ? " tall" : ""}`} aria-hidden>
+      <div className="blob b1" />
+      <div className="blob b2" />
+      <div className="blob b3" />
+      <div className="cursor-glow" />
+    </div>
+  );
+}
+
+function useReveal(dep: unknown) {
+  useEffect(() => {
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add("in")), { threshold: 0.12 });
+    const scan = () => document.querySelectorAll(".reveal:not(.in)").forEach((el) => io.observe(el));
+    scan();
+    const id = setTimeout(scan, 600);
+    return () => {
+      clearTimeout(id);
+      io.disconnect();
+    };
+  }, [dep]);
+}
+
+// Service icons, loaded from each service's own domain.
+const DOMAINS: Record<string, string> = {
+  bitso: "bitso.com",
+  blindpay: "blindpay.com",
+  moneygram: "moneygram.com",
+  abroad: "abroad.finance",
+  clpx: "clpx.finance",
+};
+const favicon = (d: string) => `https://www.google.com/s2/favicons?domain=${d}&sz=64`;
+
+function SvcIcon({ id, name }: { id?: string; name: string }) {
+  const d = id ? DOMAINS[id] : undefined;
+  const [ok, setOk] = useState(true);
+  return (
+    <span className="svc-icon">
+      {d && ok ? <img src={favicon(d)} alt="" onError={() => setOk(false)} /> : <b>{name.slice(0, 1)}</b>}
+    </span>
+  );
+}
+
+function Powered({ lang }: { lang: Lang }) {
+  const svcs: [string, string][] = [
+    ["Stellar", "stellar.org"],
+    ["Soroban", "stellar.org"],
+    ["Reflector", "reflector.network"],
+    ["Trustless Work", "trustlesswork.com"],
+    ["Blend", "blend.capital"],
+    ["DeFindex", "defindex.io"],
+    ["Stellar Wallets Kit", "stellarwalletskit.dev"],
+  ];
+  return (
+    <div className="powered reveal">
+      <span className="lbl">{lang === "es" ? "Con tecnología de" : "Built with"}</span>
+      {svcs.map(([n, d]) => (
+        <span key={n} className="svc">
+          <img src={favicon(d)} alt="" onError={(e) => (e.currentTarget.style.display = "none")} />
+          {n}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function HeroCopy({ lang }: { lang: Lang }) {
+  const es = lang === "es";
+  return (
+    <div className="hx-copy">
+      <p className="kicker">Venezuela · Colombia · Chile · Brasil</p>
+      <h1 className="mega">
+        {es ? <>Del dólar a tu moneda, <span>por la mejor ruta.</span></> : <>From dollars to local cash, <span>by the best route.</span></>}
+      </h1>
+      <p className="lead">
+        {es
+          ? "Un pool de liquidez, una API para cualquier app y un agente que compara agentes P2P, el pool y las rampas existentes, y deja los dólares en escrow hasta que se confirma el pago local."
+          : "One liquidity pool, one API for any app, and one agent that compares P2P agents, the pool and existing ramps, keeping the dollars in escrow until the local payment is confirmed."}
+      </p>
+      <LiveStrip lang={lang} />
+    </div>
+  );
+}
+
+function RatesBand({ lang }: { lang: Lang }) {
+  const refs = useLoad(api.references, 60000);
+  const es = lang === "es";
+  return (
+    <div className="band">
+      <div className="split reveal">
+        <h2 className="mega-2">
+          {es ? <>Cuánto vale tu dólar hoy, <span>según Reflector.</span></> : <>What a dollar is worth today, <span>per Reflector.</span></>}
+        </h2>
+        <p className="note">
+          {es
+            ? "Tasa de mercado del oráculo Reflector en Stellar. Cada ruta se compara contra ella."
+            : "Market rate from the Reflector oracle on Stellar. Every route is measured against it."}
+        </p>
+      </div>
+      <div className="stats reveal">
+        {CORRIDORS.map((c, i) => {
+          const r = refs?.find((x) => x.corridor === c.code);
+          return (
+            <div key={c.code} className={`stat${i === 0 ? " hot" : ""}`}>
+              <div className="big">{r ? fmt(r.fiatPerUsd, c.code === "BRL" ? 2 : 0) : "…"}</div>
+              <div className="dots">••••</div>
+              <b>
+                {c.flag} {c.code}
+              </b>
+              <span>{es ? `por 1 USD · ${c.name.es}` : `per 1 USD · ${c.name.en}`}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function HowBand({ lang }: { lang: Lang }) {
+  const es = lang === "es";
+  const steps = es
+    ? [
+        ["Cotiza", "El agente compara agentes P2P, el pool y las rampas contra la tasa de Reflector, y elige la mejor ruta."],
+        ["Custodia", "Los dólares quedan en un escrow de Trustless Work mientras se paga la moneda local: Pago Móvil, Bre-B o Pix."],
+        ["Libera", "Con el pago confirmado se liberan, el agente devuelve el crédito al pool con su comisión y cada paso queda en la cadena."],
+      ]
+    : [
+        ["Quote", "The agent weighs P2P agents, the pool and ramps against the Reflector rate and picks the best route."],
+        ["Escrow", "The dollars sit in a Trustless Work escrow while the local payment goes out: Pago Móvil, Bre-B or Pix."],
+        ["Release", "Once the payment is confirmed they are released, the agent repays the pool plus its fee, and every step is on-chain."],
+      ];
+  return (
+    <div className="band-dark">
+      <div className="split reveal">
+        <p className="note light">
+          {es ? "El dinero nunca queda en el aire: está en custodia hasta que el pago local se confirma." : "Money is never in the air: it stays in escrow until the local payment is confirmed."}
+        </p>
+        <h2 className="mega-2 light">
+          {es ? <>¿Cómo funciona <span>una orden?</span></> : <>How does <span>an order work?</span></>}
+        </h2>
+      </div>
+      <div className="steps-band reveal">
+        {steps.map(([h, p], i) => (
+          <article key={h} className={`step${i === 0 ? " hot" : ""}`}>
+            <i>0{i + 1}</i>
+            <h3>{h}</h3>
+            <p>{p}</p>
+            <span className="go">→</span>
+          </article>
+        ))}
+      </div>
     </div>
   );
 }
 
 function Logo() {
+  // "Arco partido" mark by Jairo Amaya.
   return (
-    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden>
-      <circle cx="17" cy="17" r="16" fill="#F3ECE3" />
-      <path d="M5 11c6 0 8 6 12 6" stroke="#C9A27E" strokeWidth="2.4" fill="none" strokeLinecap="round" />
-      <path d="M5 23c6 0 8-6 12-6" stroke="#8FA98F" strokeWidth="2.4" fill="none" strokeLinecap="round" />
-      <path d="M17 17h12" stroke="#2F9BFF" strokeWidth="2.8" strokeLinecap="round" />
+    <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden>
+      <path d="M6 22A14 14 0 0 1 20 8h10v28.1A20 20 0 0 0 12 56H6Z" fill="#FFFFFF" />
+      <path d="M34 8h10a14 14 0 0 1 14 14v34h-6A20 20 0 0 0 34 36.1Z" fill="#81A2F0" />
     </svg>
   );
 }
@@ -185,8 +373,26 @@ function Swap({ t, lang }: { t: Strings; lang: Lang }) {
   };
 
   return (
-    <div className="grid-swap">
-      <section className="card swap">
+    <>
+    <div className="hero-x">
+      <div className="hx-left reveal">
+        {order ? (
+          <section className="card progress">
+            <OrderView
+              t={t}
+              order={order}
+              onNew={() => {
+                setOrder(null);
+                signedFor.current = "";
+                refreshWallet();
+              }}
+            />
+          </section>
+        ) : (
+          <HeroCopy lang={lang} />
+        )}
+      </div>
+      <section className="card swap glass reveal">
         <div className="seg">
           <button className={side === "onramp" ? "on" : ""} onClick={() => setSide("onramp")}>
             {t.cashIn}
@@ -320,22 +526,10 @@ function Swap({ t, lang }: { t: Strings; lang: Lang }) {
         {err && <div className="banner warn">{err}</div>}
       </section>
 
-      <section className="card progress">
-        {order ? (
-          <OrderView
-            t={t}
-            order={order}
-            onNew={() => {
-              setOrder(null);
-              signedFor.current = "";
-              refreshWallet();
-            }}
-          />
-        ) : (
-          <HowItWorks t={t} lang={lang} />
-        )}
-      </section>
     </div>
+    <RatesBand lang={lang} />
+    <HowBand lang={lang} />
+    </>
   );
 }
 
@@ -354,9 +548,12 @@ function RoutesTable({ t, quote }: { t: Strings; quote: Quote }) {
       <tbody>
         {quote.routes.map((r, i) => (
           <tr key={i} className={r === quote.routes.find((x) => x.available) ? "win" : r.available ? "" : "off"} title={r.reason}>
-            <td>
-              <b>{t[`kind_${r.kind}` as const]}</b>
-              <div className="muted small">{r.providerName}{!r.available && ` · ${t.unavailable}`}</div>
+            <td className="r-cell">
+              <SvcIcon id={r.kind === "ramp" ? r.provider : undefined} name={r.providerName} />
+              <div>
+                <b>{t[`kind_${r.kind}` as const]}</b>
+                <div className="muted small">{r.providerName}{!r.available && ` · ${t.unavailable}`}</div>
+              </div>
             </td>
             <td>{fmt(r.rate)}</td>
             <td>{fmt(r.costPct, 2)}%</td>
@@ -421,37 +618,6 @@ function OrderView({ t, order, onNew }: { t: Strings; order: Order; onNew: () =>
   );
 }
 
-function HowItWorks({ t, lang }: { t: Strings; lang: Lang }) {
-  const items =
-    lang === "es"
-      ? [
-          ["💧", "Un pool", "Tesorerías, agentes P2P con bono y rampas existentes, juntos en un contrato de Soroban."],
-          ["🔌", "Una API", "Cualquier app ofrece compra y venta de USDC en cuatro países con una integración."],
-          ["🧭", "Un agente", "Compara precio de Reflector, costo, riesgo y tiempo, y deja la ruta registrada en la cadena."],
-          ["🔒", "Escrow", "Cada orden P2P corre en un escrow de Trustless Work hasta que se confirma el pago local."],
-        ]
-      : [
-          ["💧", "One pool", "Treasuries, bonded P2P agents and existing ramps meet in one Soroban contract."],
-          ["🔌", "One API", "Any app offers cash-in and cash-out in four countries with one integration."],
-          ["🧭", "One agent", "It weighs the Reflector rate, cost, risk and time, and records the route on-chain."],
-          ["🔒", "Escrow", "Every P2P order runs on a Trustless Work escrow until the local payment is confirmed."],
-        ];
-  return (
-    <div className="how">
-      <LiveStrip lang={lang} />
-      {items.map(([i, h, p]) => (
-        <div key={h} className="how-item">
-          <span className="how-i">{i}</span>
-          <div>
-            <b>{h}</b>
-            <p>{p}</p>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 // Live pool and yield numbers next to the swap, so the right column carries data, not only copy.
 function LiveStrip({ lang }: { lang: Lang }) {
   const pool = useLoad(api.pool, 30000);
@@ -461,7 +627,7 @@ function LiveStrip({ lang }: { lang: Lang }) {
   const cells: [string, string][] = [
     [es ? "Liquidez del pool" : "Pool liquidity", pool ? `${fmt(pool.liquidity, 0)} USDC` : "…"],
     [es ? "Valor de la cuota" : "Share value", pool ? fmt(pool.shareValue, 4) : "…"],
-    [es ? "Blend hoy" : "Blend APR", blend?.aprPct != null ? `${fmt(blend.aprPct)}% APR` : "…"],
+    [es ? "Blend hoy" : "Blend APR", blend?.aprPct != null ? `${fmt(blend.aprPct)}%` : "…"],
   ];
   return (
     <div className="live">

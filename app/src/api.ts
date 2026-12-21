@@ -111,6 +111,7 @@ export type BlendTreasury = {
 };
 
 export const api = {
+  references: () => req<{ corridor: Corridor; fiatPerUsd: number; timestamp: number; source: string }[]>("/reference"),
   blend: () => req<BlendTreasury>("/treasury/blend"),
   blendAction: (action: "supply" | "withdraw" | "faucet", usdc = 0) =>
     req<BlendTreasury>(`/treasury/blend/${action}`, { method: "POST", body: JSON.stringify({ usdc }) }),

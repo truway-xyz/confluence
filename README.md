@@ -169,6 +169,11 @@ cd contracts && cargo test && stellar contract build
 
 Written during the hackathon: the router contract, the routing agent and the app. Adapted from earlier Truway work: the share accounting of Truway's `reserve-vault` (SEP-56) and patterns from the Treasury Keeper agent runtime.
 
+## Team
+
+- **Emanuel Benavides** ([@emanuelbenavile](https://github.com/emanuelbenavile)): router contract, routing agent, integrations, app.
+- **Jairo Amaya** ([@jairoamayac](https://github.com/jairoamayac)): brand mark, visual design and the immersive interface.
+
 ## License
 
 Apache-2.0
