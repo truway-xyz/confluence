@@ -172,3 +172,8 @@ export async function defaultOrder(router: Keypair, id: number): Promise<Sent> {
   const c = await routerAs(router);
   return send(await c.default_order({ id: BigInt(id) }));
 }
+
+export async function addBond(agent: Keypair, usdc: number): Promise<Sent> {
+  const c = await routerAs(agent);
+  return send(await c.add_bond({ agent: agent.publicKey(), amount: toUnits(usdc) }));
+}

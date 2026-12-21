@@ -1,37 +1,25 @@
-# app
+# Confluence app
 
-Web app for Truway Bridge. One product for four corridors: the user picks a currency, never a country screen.
+React + Vite front for the Confluence routing agent. It talks only to the agent API (`VITE_API_URL`, default `http://localhost:8787`).
 
-## Screens
+```bash
+npm install
+npm run dev     # http://localhost:5173
+npm run build   # typecheck + production bundle in dist/
+```
 
-1. **Exchange** (home)
-   - Amount, currency selector (VES, COP, CLP, BRL) and direction (get USDC / cash out USDC).
-   - Calls `GET /quote` and shows the chosen route plus the alternatives the agent compared (P2P agent, P2P agent with pool credit, ramp), each with rate, fee, estimated time and why it won or lost.
-   - Reference rate from Reflector next to the quote ("market rate").
-   - Button "Confirm" → `POST /orders`.
-2. **Order in progress**
-   - Payment instructions for the fiat leg (Pago Movil, Bre-B, Pix or bank transfer, depending on the corridor and route).
-   - Escrow status (Trustless Work) and the on-chain order id with a link to stellar.expert.
-   - "I paid" / "I received" buttons → `POST /orders/:id/complete`.
-3. **P2P agents**
-   - Bond, corridors, credit available, completed and defaulted orders.
-4. **Treasuries**
-   - Deposit, share value, fee income, and exposure: USDC lent out vs agent bonds that cover it.
+## Views
 
-## Agent API (from `agent/`, default `http://localhost:8787`)
+| View | What it shows |
+|---|---|
+| **Swap** | Cash in or cash out in VES, COP, CLP or BRL from one screen. Live quote from the agent: Reflector reference rate, all-in rate, the winning route and every route it compared (P2P agent, pool credit, ramps). Confirm runs the order on testnet and shows each step with explorer links. |
+| **Dashboard** | Pool assets, liquidity, outstanding credit, fees earned, share value, bond coverage. Live supply APR from Blend and DeFindex on mainnet. Bonded agents with credit and corridors. Ramps. Recent orders. |
+| **Developers** | curl examples and the endpoint list. |
 
-| Method | Path | Returns |
-|---|---|---|
-| GET | `/quote?corridor=VES&side=onramp&usdc=100` | `{ reference, routes: [{ kind, provider, rate, fee, eta, score, reason }], best }` |
-| POST | `/orders` | body `{ corridor, side, usdc, user }` → `{ id, route, escrow, tx }` |
-| POST | `/orders/:id/complete` | `{ id, status, fee, tx }` |
-| GET | `/orders` | recent orders with status |
-| GET | `/pool` | `{ totalAssets, liquidity, outstanding, bonds, shareValue, feesEarned }` |
-| GET | `/agents` | registered P2P agents with bond, corridors and credit |
+## Wallets
 
-`side` is `onramp` (fiat in, USDC out) or `offramp` (USDC in, fiat out).
+Stellar Wallets Kit v2 (Freighter, xBull, Albedo, Lobstr, Rabet, Hana and more). With a wallet, every Trustless Work and router transaction where you are the payer is signed by you: the agent pauses at `awaiting_signature` and the app asks your wallet. Without a wallet, **demo mode** uses the agent's testnet wallets so anyone can watch a full order.
 
-## Design notes
+The app helps a new testnet account get ready: Friendbot XLM, the USDC trustline and test USDC from the testnet DEX, each signed by your wallet.
 
-- Warm and calm palette, no saturated colors. Accent `#2F9BFF` used sparingly.
-- One flow for every corridor. Currency changes copy and payment rails, not the layout.
+English and Spanish with the toggle in the header.

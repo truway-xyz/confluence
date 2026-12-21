@@ -5,7 +5,9 @@
   "type": "module",
   "description": "Routing agent for Truway Bridge: quotes P2P agents, existing ramps and pool liquidity against Reflector FX rates, and records the chosen route on Soroban with a Trustless Work escrow per order.",
   "scripts": {
+    "setup": "tsx src/setup.ts",
     "start": "tsx src/server.ts",
+    "e2e": "tsx src/e2e.ts",
     "demo": "tsx src/demo.ts",
     "quote": "tsx src/cli-quote.ts",
     "typecheck": "tsc --noEmit"

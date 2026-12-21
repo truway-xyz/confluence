@@ -1,7 +1,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { CORRIDORS, PORT, ROUTER_ID, TESTNET, WALLETS, type Corridor } from "./config.ts";
 import { AGENTS, RAMPS, type Side } from "./market.ts";
-import { quote, runs, startOrder } from "./router.ts";
+import { quote, runs, startOrder, submitSignature } from "./router.ts";
+import { yieldSources } from "./yield.ts";
+import * as wallet from "./wallet.ts";
+import { StrKey } from "@stellar/stellar-sdk";
 import { referenceRate } from "./reflector.ts";
 import * as chain from "./chain.ts";
 import { twEnabled } from "./tw.ts";
@@ -40,7 +43,7 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && path === "/") {
       return send(res, 200, {
-        name: "Truway Bridge routing agent",
+        name: "Confluence routing agent",
         router: ROUTER_ID,
         explorer: `${TESTNET.explorer}/contract/${ROUTER_ID}`,
         escrow: twEnabled() ? "trustless-work" : "simulated",
@@ -56,8 +59,42 @@ const server = createServer(async (req, res) => {
       return send(res, 200, await quote(o.corridor, o.side, o.usdc));
     }
     if (req.method === "POST" && path === "/orders") {
-      const o = parseOrder(await body(req));
-      return send(res, 202, await startOrder(o.corridor, o.side, o.usdc));
+      const b = await body(req);
+      const o = parseOrder(b);
+      if (b.user && !StrKey.isValidEd25519PublicKey(b.user)) throw new Error("user must be a Stellar G... address");
+      const outcome = b.outcome === "default" ? "default" : "complete";
+      return send(res, 202, await startOrder(o.corridor, o.side, o.usdc, { user: b.user, outcome }));
+    }
+    const sign = path.match(/^\/orders\/([\w-]+)\/sign$/);
+    if (req.method === "POST" && sign) {
+      const b = await body(req);
+      submitSignature(sign[1], String(b.signedXdr ?? ""));
+      return send(res, 200, runs.get(sign[1]));
+    }
+    if (req.method === "GET" && path === "/yield") {
+      const [sources, pool] = await Promise.all([yieldSources(), chain.poolState()]);
+      const blend = sources.find((s) => s.protocol === "Blend");
+      return send(res, 200, {
+        sources,
+        idleUsdc: pool.liquidity,
+        idleYieldPerYearUsdc: blend?.aprPct ? Math.round(pool.liquidity * blend.aprPct) / 100 : 0,
+        note: "Read live from Stellar mainnet. The pool runs on testnet, so nothing is deposited.",
+      });
+    }
+    const w = path.match(/^\/wallet\/(G[A-Z2-7]{55})(?:\/(trustline|test-usdc|friendbot))?$/);
+    if (w) {
+      const [, address, action] = w;
+      if (req.method === "GET" && !action) return send(res, 200, await wallet.walletStatus(address));
+      if (req.method === "POST" && action === "friendbot") return send(res, 200, await wallet.fundWithFriendbot(address));
+      if (req.method === "POST" && action === "trustline") return send(res, 200, { xdr: await wallet.trustlineXdr(address) });
+      if (req.method === "POST" && action === "test-usdc") {
+        const b = await body(req);
+        return send(res, 200, { xdr: await wallet.testUsdcXdr(address, Math.min(Number(b.xlm ?? 500), 5000)) });
+      }
+    }
+    if (req.method === "POST" && path === "/submit") {
+      const b = await body(req);
+      return send(res, 200, await wallet.submitClassic(String(b.signedXdr ?? "")));
     }
     if (req.method === "GET" && path === "/orders") {
       return send(res, 200, [...runs.values()].reverse());
@@ -99,5 +136,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Truway Bridge agent on http://localhost:${PORT} · router ${ROUTER_ID} · escrow ${twEnabled() ? "Trustless Work" : "simulated"}`);
+  console.log(`Confluence agent on http://localhost:${PORT} · router ${ROUTER_ID} · escrow ${twEnabled() ? "Trustless Work" : "simulated"}`);
 });

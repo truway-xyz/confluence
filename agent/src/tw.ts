@@ -8,7 +8,7 @@ import { TESTNET, TW, USDC } from "./config.ts";
  *   on-ramp:  payer = P2P agent, payee = user  (user pays fiat, agent confirms)
  *   off-ramp: payer = user, payee = P2P agent  (agent pays fiat, user confirms)
  *   approver = releaseSigner = payer · serviceProvider = receiver = payee
- *   disputeResolver = platformAddress = Truway Bridge router
+ *   disputeResolver = platformAddress = Confluence router
  */
 
 export const twEnabled = () => TW.apiKey.length > 0;
@@ -26,12 +26,25 @@ async function call<T = TwWrite>(path: string, body: unknown): Promise<T> {
   return JSON.parse(text) as T;
 }
 
-async function signAndSend(unsigned: string | undefined, signer: Keypair) {
+/** Signs an unsigned XDR: locally for demo wallets, or through the user's wallet in the app. */
+export type Signer = { address: string; sign: (unsignedXdr: string, label: string) => Promise<string> };
+
+export function keypairSigner(kp: Keypair): Signer {
+  return {
+    address: kp.publicKey(),
+    sign: async (unsigned) => {
+      const tx = TransactionBuilder.fromXDR(unsigned, TESTNET.passphrase);
+      tx.sign(kp);
+      return tx.toXDR();
+    },
+  };
+}
+
+async function signAndSend(unsigned: string | undefined, signer: Signer, label: string) {
   if (!unsigned) throw new Error("Trustless Work returned no transaction to sign");
-  const tx = TransactionBuilder.fromXDR(unsigned, TESTNET.passphrase);
-  tx.sign(signer);
-  const hash = Buffer.from(tx.hash()).toString("hex");
-  const response = await call<TwWrite>("/helper/send-transaction", { signedXdr: tx.toXDR() });
+  const signedXdr = await signer.sign(unsigned, label);
+  const hash = Buffer.from(TransactionBuilder.fromXDR(signedXdr, TESTNET.passphrase).hash()).toString("hex");
+  const response = await call<TwWrite>("/helper/send-transaction", { signedXdr });
   return { hash, response };
 }
 
@@ -70,7 +83,7 @@ export async function deployEscrow(p: {
   for (let i = 0; i < 5; i++) {
     try {
       const d = await call("/deployer/single-release", payload);
-      const sent = await signAndSend(d.unsignedTransaction, p.router);
+      const sent = await signAndSend(d.unsignedTransaction, keypairSigner(p.router), "create escrow");
       const contractId = sent.response.contractId ?? d.contractId ?? "";
       if (!contractId) throw new Error("Trustless Work returned no escrow contract id");
       return { contractId, steps: [{ step: "escrow created", signer: "router", hash: sent.hash }] };
@@ -82,42 +95,35 @@ export async function deployEscrow(p: {
   throw last;
 }
 
-export async function fundEscrow(contractId: string, payer: Keypair, amount: number): Promise<EscrowStep> {
-  const r = await call("/escrow/single-release/fund-escrow", {
-    contractId,
-    signer: payer.publicKey(),
-    amount,
-  });
-  const s = await signAndSend(r.unsignedTransaction, payer);
-  return { step: "escrow funded", signer: payer.publicKey(), hash: s.hash };
+export async function fundEscrow(contractId: string, payer: Signer, amount: number): Promise<EscrowStep> {
+  const r = await call("/escrow/single-release/fund-escrow", { contractId, signer: payer.address, amount });
+  const s = await signAndSend(r.unsignedTransaction, payer, "fund escrow");
+  return { step: "escrow funded", signer: payer.address, hash: s.hash };
 }
 
-export async function markFiatSent(contractId: string, payee: Keypair, evidence: string): Promise<EscrowStep> {
+export async function markFiatSent(contractId: string, payee: Signer, evidence: string): Promise<EscrowStep> {
   const r = await call("/escrow/single-release/change-milestone-status", {
     contractId,
-    serviceProvider: payee.publicKey(),
+    serviceProvider: payee.address,
     milestoneIndex: "0",
     newStatus: "Under Review",
     newEvidence: evidence,
   });
-  const s = await signAndSend(r.unsignedTransaction, payee);
-  return { step: "fiat sent (evidence)", signer: payee.publicKey(), hash: s.hash };
+  const s = await signAndSend(r.unsignedTransaction, payee, "confirm fiat sent");
+  return { step: "fiat sent (evidence)", signer: payee.address, hash: s.hash };
 }
 
-export async function approveAndRelease(contractId: string, payer: Keypair): Promise<EscrowStep[]> {
+export async function approveAndRelease(contractId: string, payer: Signer): Promise<EscrowStep[]> {
   const a = await call("/escrow/single-release/approve-milestone", {
     contractId,
-    approver: payer.publicKey(),
+    approver: payer.address,
     milestoneIndex: "0",
   });
-  const approved = await signAndSend(a.unsignedTransaction, payer);
-  const r = await call("/escrow/single-release/release-funds", {
-    contractId,
-    releaseSigner: payer.publicKey(),
-  });
-  const released = await signAndSend(r.unsignedTransaction, payer);
+  const approved = await signAndSend(a.unsignedTransaction, payer, "confirm fiat received");
+  const r = await call("/escrow/single-release/release-funds", { contractId, releaseSigner: payer.address });
+  const released = await signAndSend(r.unsignedTransaction, payer, "release escrow");
   return [
-    { step: "fiat received (approved)", signer: payer.publicKey(), hash: approved.hash },
-    { step: "escrow released", signer: payer.publicKey(), hash: released.hash },
+    { step: "fiat received (approved)", signer: payer.address, hash: approved.hash },
+    { step: "escrow released", signer: payer.address, hash: released.hash },
   ];
 }
