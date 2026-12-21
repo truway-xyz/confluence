@@ -6,6 +6,7 @@
  * deposit, four bonded agents, five ramps) and writes everything to .env.demo.
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { blendFaucet, blendSupply } from "./blend.ts";
 import { createHash, randomBytes } from "node:crypto";
 import {
   Address,
@@ -162,6 +163,15 @@ async function main() {
   ];
   for (const [id, corridors] of ramps) {
     await (await admin.set_ramp({ id, corridors, active: true })).signAndSend();
+  }
+
+  // Treasury idle allocation: Blend testnet faucet, then supply. Non-fatal (external faucet).
+  try {
+    step("treasury parks idle test USDC in Blend (testnet faucet, then supply 800)");
+    await blendFaucet(W.treasury);
+    await blendSupply(W.treasury, 800);
+  } catch (e) {
+    console.log(`  skipped Blend allocation: ${(e as Error).message}. Retry later with: npm run blend -- faucet && npm run blend -- supply 800`);
   }
 
   const env = [

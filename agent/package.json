@@ -9,6 +9,7 @@
     "start": "tsx src/server.ts",
     "e2e": "tsx src/e2e.ts",
     "demo": "tsx src/demo.ts",
+    "blend": "tsx src/cli-blend.ts",
     "quote": "tsx src/cli-quote.ts",
     "typecheck": "tsc --noEmit"
   },

@@ -96,7 +96,24 @@ export type YieldInfo = {
 
 export type WalletStatus = { exists: boolean; xlm: number; hasTrustline: boolean; usdc: number };
 
+export type BlendTreasury = {
+  treasury: string;
+  pool: string;
+  asset: string;
+  suppliedUsdc: number;
+  walletUsdc: number;
+  aprPct: number;
+  utilizationPct: number;
+  yieldPerYearUsdc: number;
+  hash?: string;
+  link?: string;
+  note: string;
+};
+
 export const api = {
+  blend: () => req<BlendTreasury>("/treasury/blend"),
+  blendAction: (action: "supply" | "withdraw" | "faucet", usdc = 0) =>
+    req<BlendTreasury>(`/treasury/blend/${action}`, { method: "POST", body: JSON.stringify({ usdc }) }),
   info: () => req<{ router: string; explorer: string; escrow: string }>("/"),
   quote: (corridor: Corridor, side: Side, usdc: number) =>
     req<Quote>(`/quote?corridor=${corridor}&side=${side}&usdc=${usdc}`),

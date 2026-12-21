@@ -89,6 +89,7 @@ Confluence sits under the apps and networks that already exist: P2P marketplaces
 | USDC | Circle testnet USDC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (the asset Trustless Work recognizes) |
 | Reference rates | Reflector fiat oracle on **mainnet** `CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC` (the testnet feed only carries BRL among our corridors) |
 | Pool fee / credit line | 0.5 % per pool-funded order / 2x the agent bond |
+| Treasury idle allocation | Real supply in the **Blend** testnet pool `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF` from the treasury wallet: [faucet](https://stellar.expert/explorer/testnet/tx/f63927b34ac497dd476d1cbeba2db2446152a8c276ac752be3591c9c7d1e0416), [supply 800](https://stellar.expert/explorer/testnet/tx/27f740e1d7922142b67fc7c9251290c0f5afca5e56db0df3b96c07cd54ddb387), [withdraw 50](https://stellar.expert/explorer/testnet/tx/ad52778ba3fc2a7f25669a883bb5689593eb1145bf0250c1d781d0e74288d764). Blend testnet runs its own test USDC (`GATALT…`), so this position is kept apart from the router's Circle USDC; on mainnet Blend's reserve is Circle USDC, the same asset the router holds. |
 
 ### One order, end to end, with a Trustless Work escrow
 
@@ -129,6 +130,7 @@ cd agent && npm install
 npm run setup                       # fresh wallets, Circle testnet USDC, your own router, seeded pool (about 1 min)
 npm run quote -- VES onramp 200     # compare every route for one order
 npm run demo -- VES onramp 200      # run one order end to end on testnet
+npm run blend -- supply 100          # treasury parks idle USDC in Blend testnet (also: status, withdraw 50, faucet)
 npm run e2e                         # six flows: pool credit, own funds, two ramps, user-funded cash-out, agent default
 npm start                           # HTTP API on :8787 for the app
 ```
@@ -141,7 +143,7 @@ Web app (second terminal, with the agent running):
 cd app && npm install && npm run dev   # http://localhost:5173
 ```
 
-The app has three views: **Swap** (cash in or cash out in any corridor; the agent quotes every route live and you sign with Freighter, xBull, Albedo, Lobstr or any wallet in Stellar Wallets Kit, or run it in demo mode with the agent's testnet wallets), **Dashboard** (pool, live Blend and DeFindex yield, bonded agents, ramps, orders) and **Developers** (the API). English and Spanish.
+The app has three views: **Swap** (cash in or cash out in any corridor; the agent quotes every route live and you sign with Freighter, xBull, Albedo, Lobstr or any wallet in Stellar Wallets Kit, or run it in demo mode with the agent's testnet wallets), **Dashboard** (pool, live Blend and DeFindex yield, the treasury's real Blend testnet position with supply and withdraw, bonded agents, ramps, orders) and **Developers** (the API). English and Spanish.
 
 Contracts:
 
@@ -158,6 +160,8 @@ cd contracts && cargo test && stellar contract build
 | GET | `/orders/:id` | Live steps with transaction links; `pending.xdr` when the user's wallet has to sign |
 | POST | `/orders/:id/sign` | `{ signedXdr }` from the user's wallet |
 | GET | `/pool` · `/agents` · `/ramps` | Pool accounting, bonded agents, registered ramps |
+| GET | `/treasury/blend` | Treasury position in Blend testnet: supplied, wallet, APR, yield per year |
+| POST | `/treasury/blend/supply` · `/withdraw` · `/faucet` | `{ usdc }`: real supply or withdraw from the treasury wallet |
 | GET | `/yield` | Live USDC yield on Blend and DeFindex (mainnet) and what the idle pool would earn |
 | GET | `/wallet/:address` · POST `/wallet/:address/{friendbot,trustline,test-usdc}` · POST `/submit` | Helpers so a testnet wallet can try the app |
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { STRINGS, type Lang, type Strings } from "./i18n";
-import { API, api, type Agent, type Corridor, type Order, type Pool, type Quote, type Ramp, type Route, type Side, type WalletStatus, type YieldInfo } from "./api";
+import { API, api, type Agent, type Corridor, type Order, type Pool, type Quote, type Ramp, type Route, type BlendTreasury, type Side, type WalletStatus, type YieldInfo } from "./api";
 import { connectWallet, signXdr } from "./wallet";
 
 const CORRIDORS: { code: Corridor; flag: string; name: { en: string; es: string } }[] = [
@@ -475,6 +475,80 @@ function LiveStrip({ lang }: { lang: Lang }) {
   );
 }
 
+// Treasury idle allocation: real supply and withdraw in Blend testnet from the treasury wallet.
+function BlendCard({ lang }: { lang: Lang }) {
+  const es = lang === "es";
+  const [b, setB] = useState<BlendTreasury | null>(null);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [amt, setAmt] = useState(100);
+  useEffect(() => {
+    api.blend().then(setB).catch((e) => setErr(String(e.message ?? e)));
+  }, []);
+  const act = async (a: "supply" | "withdraw" | "faucet") => {
+    setBusy(a);
+    setErr("");
+    try {
+      setB(await api.blendAction(a, amt));
+    } catch (e) {
+      setErr(String((e as Error).message ?? e));
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <section className="card">
+      <div className="sec-head">
+        <h3>{es ? "Tesorería: liquidez quieta en Blend" : "Treasury: idle liquidity in Blend"}</h3>
+        <span className="badge published">{es ? "depósito real · testnet" : "real deposit · testnet"}</span>
+      </div>
+      <div className="tiles">
+        {(
+          [
+            [es ? "Depositado en Blend" : "Supplied to Blend", b ? `${fmt(b.suppliedUsdc, 4)} USDC` : "…"],
+            [es ? "En la billetera" : "In wallet", b ? `${fmt(b.walletUsdc)} USDC` : "…"],
+            ["APR", b ? `${fmt(b.aprPct)}%` : "…"],
+            [es ? "Rendimiento al año" : "Yield per year", b ? `${fmt(b.yieldPerYearUsdc)} USDC` : "…"],
+          ] as [string, string][]
+        ).map(([k, v]) => (
+          <div key={k} className="tile">
+            <span>{k}</span>
+            <b>{v}</b>
+          </div>
+        ))}
+      </div>
+      <div className="blend-actions">
+        <div className="amount sm">
+          <input type="number" min={1} value={amt} onChange={(e) => setAmt(Number(e.target.value))} />
+          <b>USDC</b>
+        </div>
+        <button className="ghost" disabled={!!busy} onClick={() => act("supply")}>
+          {busy === "supply" ? "…" : es ? "Depositar" : "Supply"}
+        </button>
+        <button className="ghost" disabled={!!busy} onClick={() => act("withdraw")}>
+          {busy === "withdraw" ? "…" : es ? "Retirar" : "Withdraw"}
+        </button>
+        {b && b.walletUsdc < 1 && (
+          <button className="ghost sm" disabled={!!busy} onClick={() => act("faucet")}>
+            {es ? "Pedir USDC de prueba a Blend" : "Get Blend test USDC"}
+          </button>
+        )}
+        {b?.link && (
+          <a href={b.link} target="_blank" rel="noreferrer" className="small">
+            {es ? "Ver transacción" : "View transaction"} ↗
+          </a>
+        )}
+      </div>
+      {err && <div className="banner warn">{err}</div>}
+      <p className="muted small">
+        {es
+          ? `Pool ${b?.pool.slice(0, 6) ?? ""}… · utilización ${b ? fmt(b.utilizationPct, 1) : "…"}%. Blend testnet usa su propio USDC de prueba; en mainnet la reserva de Blend es USDC de Circle, el mismo activo que guarda el router.`
+          : `Pool ${b?.pool.slice(0, 6) ?? ""}… · utilization ${b ? fmt(b.utilizationPct, 1) : "…"}%. Blend testnet runs its own test USDC; on mainnet Blend's reserve is Circle USDC, the same asset the router holds.`}
+      </p>
+    </section>
+  );
+}
+
 // Localized route reason from the agent's machine-readable `why`.
 function explain(r: Route, lang: Lang): string {
   const w = r.why;
@@ -578,6 +652,8 @@ function Dashboard({ t, lang, info }: { t: Strings; lang: Lang; info: { router: 
           </p>
         )}
       </section>
+
+      <BlendCard lang={lang} />
 
       <section className="card">
         <h3>{t.agents}</h3>
