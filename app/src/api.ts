@@ -144,6 +144,7 @@ export const api = {
   sign: (id: string, signedXdr: string) =>
     req<Order>(`/orders/${id}/sign`, { method: "POST", body: JSON.stringify({ signedXdr }) }),
   pool: () => req<Pool>("/pool"),
+  history: (c: Corridor) => req<{ corridor: Corridor; points: { t: number; fiatPerUsd: number }[] }>(`/reference/history?corridor=${c}`),
   agents: () => req<Agent[]>("/agents"),
   ramps: () => req<Ramp[]>("/ramps"),
   yield: () => req<YieldInfo>("/yield"),

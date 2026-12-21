@@ -10,6 +10,8 @@ Built for **Build Your Bridge: Hackathon** (Stellar Chile, Stellar Türkiye, Ris
 
 ## For judges: see it in 5 minutes
 
+**Live app:** https://confluence-ece.pages.dev (landing opens without a wallet; **Launch app** asks for a testnet wallet signature). The API behind it is the same agent as `npm start`, exposed through a Cloudflare tunnel; if it is down, run it locally with the steps below.
+
 **You need:** Node.js 22+ and npm. A Stellar wallet extension (Freighter, xBull, Albedo, Lobstr…) on **testnet** to sign in to the app. Rust and the Stellar CLI are only needed to rebuild the contract.
 
 **1. Look without installing anything.** Every claim below links to a testnet transaction on Stellar Expert: see [Live on testnet](#live-on-testnet) and [One order, end to end](#one-order-end-to-end-with-a-trustless-work-escrow).

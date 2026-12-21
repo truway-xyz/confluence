@@ -14,9 +14,10 @@ const fmt = (n: number, d = 2) => n.toLocaleString(undefined, { minimumFractionD
 const short = (a?: string) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : "");
 
 export default function App() {
+  const [entered, setEntered] = useState(false);
   const [lang, setLang] = useState<Lang>(() => (navigator.language.startsWith("es") ? "es" : "en"));
   const t = STRINGS[lang];
-  const [tab, setTab] = useState<"swap" | "dashboard" | "developers">("swap");
+  const [tab, setTab] = useState<"swap" | "dashboard" | "developers" | "docs" | "profile" | "settings">("swap");
   const [sess, setSess] = useState<Session | null>(() => store.get());
   const [menu, setMenu] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => (localStorage.getItem("theme") === "dark" ? "dark" : "light"));
@@ -47,18 +48,40 @@ export default function App() {
         {sess && <nav className="tabs">
           {(["swap", "dashboard", "developers"] as const).map((k) => (
             <button key={k} className={tab === k ? "tab active" : "tab"} onClick={() => setTab(k)}>
-              {t[k]}
+              {TAB_LABEL[lang][k]}
             </button>
           ))}
         </nav>}
         <span className="spacer" />
-        {sess && <span className="acct mono">● {short(sess.address)}</span>}
-        <div className="settings">
-          <button className="ghost sm" onClick={() => setMenu(!menu)} aria-label="Settings">
-            ⚙
+        {sess && (
+          <button className={tab === "docs" ? "tab active docs-btn" : "tab docs-btn"} onClick={() => setTab("docs")}>
+            Docs
           </button>
+        )}
+        <div className="settings">
+          {sess ? (
+            <button className="acct-btn" onClick={() => setMenu(!menu)} aria-label="Account">
+              <span className="avatar sm">{sess.address.slice(1, 3)}</span>
+              <span className="mono small">{short(sess.address)}</span>
+              <span className="caret">▾</span>
+            </button>
+          ) : (
+            <button className="ghost sm" onClick={() => setMenu(!menu)} aria-label="Settings">⚙</button>
+          )}
           {menu && (
             <div className="menu" onMouseLeave={() => setMenu(false)}>
+              {sess && (
+                <>
+                  <button className="menu-item" onClick={() => { setTab("profile"); setMenu(false); }}>
+                    {lang === "es" ? "Perfil" : "Profile"}
+                  </button>
+                  <button className="menu-item" onClick={() => { setTab("developers"); setMenu(false); }}>API keys</button>
+                  <button className="menu-item" onClick={() => { setTab("settings"); setMenu(false); }}>
+                    {lang === "es" ? "Configuración" : "Settings"}
+                  </button>
+                  <div className="menu-sep" />
+                </>
+              )}
               <div className="menu-row">
                 <span>{lang === "es" ? "Idioma" : "Language"}</span>
                 <div className="lang">
@@ -90,24 +113,16 @@ export default function App() {
       </header>
 
       {!sess ? (
-        <SignIn lang={lang} onSession={(x) => { store.set(x); setSess(x); }} />
+        entered ? (
+          <SignIn lang={lang} onSession={(x) => { store.set(x); setSess(x); }} />
+        ) : (
+          <Landing lang={lang} onEnter={() => setEntered(true)} />
+        )
       ) : (
       <>
       <div className="page-head">
-        <h1>
-          {tab === "swap"
-            ? lang === "es" ? "Cotizar y ejecutar una orden" : "Quote and execute an order"
-            : tab === "dashboard"
-              ? lang === "es" ? "Estado del pool y de la red" : "Pool and network state"
-              : lang === "es" ? "Referencia de la API" : "API reference"}
-        </h1>
-        <p className="lead">
-          {tab === "swap"
-            ? lang === "es" ? "Stellar testnet. Las tasas vienen de Reflector y cada paso deja una transacción verificable." : "Stellar testnet. Rates come from Reflector and every step leaves a verifiable transaction."
-            : tab === "dashboard"
-              ? lang === "es" ? "Leído del contrato router, de Blend y de Stellar RPC." : "Read from the router contract, Blend and Stellar RPC."
-              : lang === "es" ? "Las mismas llamadas que usa esta interfaz." : "The same calls this interface makes."}
-        </p>
+        <h1>{HEAD[lang][tab][0]}</h1>
+        <p className="lead">{HEAD[lang][tab][1]}</p>
       </div>
 
       {apiDown && (
@@ -118,7 +133,13 @@ export default function App() {
 
       {tab === "swap" && <Swap t={t} lang={lang} signedIn={sess?.address ?? null} />}
       {tab === "dashboard" && <Dashboard t={t} lang={lang} info={info} />}
-      {tab === "developers" && <Developers lang={lang} info={info} />}
+      {tab === "developers" && <KeysManager lang={lang} />}
+      {tab === "docs" && <Developers lang={lang} info={info} />}
+      {tab === "profile" && sess && <Profile lang={lang} address={sess.address} onKeys={() => setTab("developers")} />}
+      {tab === "settings" && (
+        <Settings lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} router={info?.router}
+          onSignOut={() => { store.set(null); setSess(null); setTab("swap"); }} />
+      )}
 
       {tab === "dashboard" && (
         <div className="grid-2">
@@ -128,9 +149,6 @@ export default function App() {
       )}
       </>
       )}
-      <footer className="foot">
-        {lang === "es" ? "Demo en Stellar testnet. No usar con dinero real." : "Demo on Stellar testnet. Do not use real money."}
-      </footer>
     </div>
     </>
   );
@@ -289,6 +307,386 @@ function SvcIcon({ id, name }: { id?: string; name: string }) {
 
 
 
+const FLAG: Record<Corridor, string> = { VES: "🇻🇪", COP: "🇨🇴", CLP: "🇨🇱", BRL: "🇧🇷" };
+
+function Charts({ lang, corridor, usdc, quote }: { lang: Lang; corridor: Corridor; usdc: number; quote: Quote | null }) {
+  const es = lang === "es";
+  const [hist, setHist] = useState<{ t: number; fiatPerUsd: number }[]>([]);
+  const [pool, setPool] = useState<Pool | null>(null);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  useEffect(() => {
+    api.history(corridor).then((h) => setHist(h.points)).catch(() => setHist([]));
+  }, [corridor]);
+  useEffect(() => {
+    api.pool().then(setPool).catch(() => {});
+    api.agents().then(setAgents).catch(() => {});
+  }, [corridor, usdc]);
+
+  // Rate over time
+  const W = 520, H = 120;
+  const ys = hist.map((p) => p.fiatPerUsd);
+  const lo = Math.min(...ys), hi = Math.max(...ys);
+  const pts = hist.map((p, i) => [(i / Math.max(1, hist.length - 1)) * W, H - 8 - ((p.fiatPerUsd - lo) / (hi - lo || 1)) * (H - 24)]);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+  const change = ys.length > 1 ? ((ys[ys.length - 1] - ys[0]) / ys[0]) * 100 : 0;
+
+  // Cost by route
+  const routes = quote?.routes ?? [];
+  const maxCost = Math.max(1, ...routes.map((r) => r.costPct));
+  const winner = routes.find((r) => r.available);
+
+  // Liquidity for this corridor
+  const a = agents.find((x) => x.corridor === corridor);
+  const liq = [
+    { k: es ? "Pool de tesorerías" : "Treasury pool", v: pool?.liquidity ?? 0 },
+    { k: es ? "Inventario del agente" : "Agent inventory", v: a?.inventoryUsdc ?? 0 },
+    { k: es ? "Crédito del agente" : "Agent credit line", v: a?.onchain?.creditAvailable ?? 0 },
+  ];
+  const maxLiq = Math.max(usdc, ...liq.map((x) => x.v), 1);
+
+  return (
+    <div className="charts">
+      <section className="card chart">
+        <div className="sec-head">
+          <h3>{es ? `Tasa ${corridor}/USD` : `${corridor}/USD rate`}</h3>
+          {ys.length > 1 && (
+            <span className={change >= 0 ? "delta up" : "delta down"}>
+              {fmt(ys[ys.length - 1], 2)} · {change >= 0 ? "+" : ""}{change.toFixed(2)}%
+            </span>
+          )}
+        </div>
+        {hist.length > 1 ? (
+          <svg viewBox={`0 0 ${W} ${H}`} className="spark" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="sg" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stopColor="var(--accent)" stopOpacity="0.22" />
+                <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <path d={`${line} L${W},${H} L0,${H} Z`} fill="url(#sg)" />
+            <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          </svg>
+        ) : (
+          <div className="spark-empty" />
+        )}
+        <div className="chart-foot muted small">
+          <span>Reflector · {hist.length} {es ? "lecturas" : "records"}</span>
+          {hist.length > 1 && <span>{new Date(hist[0].t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} → {new Date(hist[hist.length - 1].t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>}
+        </div>
+      </section>
+
+      <div className="chart-pair">
+        <section className="card chart">
+          <h3>{es ? "Costo total por ruta" : "All-in cost by route"}</h3>
+          <div className="bars">
+            {routes.map((r, i) => (
+              <div key={i} className={r === winner ? "bar win" : r.available ? "bar" : "bar off"}>
+                <span>{r.providerName.split(" · ")[0]}</span>
+                <div><i style={{ width: `${(r.costPct / maxCost) * 100}%` }} /></div>
+                <b>{fmt(r.costPct, 2)}%</b>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="card chart">
+          <h3>{es ? `Liquidez para ${fmt(usdc, 0)} USDC` : `Liquidity for ${fmt(usdc, 0)} USDC`}</h3>
+          <div className="bars">
+            {liq.map((x) => (
+              <div key={x.k} className={x.v >= usdc ? "bar win" : "bar"}>
+                <span>{x.k}</span>
+                <div>
+                  <i style={{ width: `${(x.v / maxLiq) * 100}%` }} />
+                  <em style={{ left: `${(usdc / maxLiq) * 100}%` }} />
+                </div>
+                <b>{fmt(x.v, 0)}</b>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Landing({ lang, onEnter }: { lang: Lang; onEnter: () => void }) {
+  const es = lang === "es";
+  const [refs, setRefs] = useState<{ corridor: Corridor; fiatPerUsd: number }[]>([]);
+  useEffect(() => {
+    api.references().then(setRefs).catch(() => {});
+  }, []);
+  const pillars = es
+    ? [
+        ["Un pool de liquidez", "Las tesorerías depositan USDC una vez. El pool presta crédito a agentes P2P con bono y gana una comisión por orden; lo ocioso rinde en Blend."],
+        ["Una API para cualquier app", "Una billetera, una remesadora o un programa de ayudas cotiza y ejecuta con una sola llamada y una API key propia."],
+        ["Un agente que elige la ruta", "Compara agentes P2P y rampas existentes contra la tasa de Reflector y ejecuta la más barata con escrow de Trustless Work."],
+      ]
+    : [
+        ["One liquidity pool", "Treasuries deposit USDC once. The pool extends credit to bonded P2P agents and earns a fee per order; idle funds earn in Blend."],
+        ["One API for any app", "A wallet, a remittance app or an aid program quotes and executes with one call and its own API key."],
+        ["One agent picks the route", "It scores P2P agents and existing ramps against the Reflector rate and runs the cheapest with a Trustless Work escrow."],
+      ];
+  return (
+    <div className="landing">
+      <section className="hero">
+        <span className="eyebrow">Stellar · Soroban · USDC</span>
+        <h1>{es ? "Entra y sal de dólares digitales en Latinoamérica, por la ruta más barata." : "Cash in and out of digital dollars across Latin America, on the cheapest route."}</h1>
+        <p className="lead">
+          {es
+            ? "Confluence une la liquidez de tesorerías, agentes P2P y rampas existentes en Venezuela, Colombia, Chile y Brasil, detrás de una sola API."
+            : "Confluence pools liquidity from treasuries, P2P agents and existing ramps in Venezuela, Colombia, Chile and Brazil behind one API."}
+        </p>
+        <div className="hero-cta">
+          <button className="primary" onClick={onEnter}>{es ? "Abrir la app" : "Launch app"}</button>
+          <a className="btn-ghost" href="https://github.com/truway-xyz/truway-bridge#for-judges-see-it-in-5-minutes" target="_blank" rel="noreferrer">Docs</a>
+          <a className="btn-ghost" href="https://github.com/truway-xyz/truway-bridge" target="_blank" rel="noreferrer">GitHub</a>
+        </div>
+        <div className="ticker">
+          {(refs.length ? refs : CORRIDORS.map((c) => ({ corridor: c.code, fiatPerUsd: 0 }))).map((r) => (
+            <div key={r.corridor}>
+              <span>{FLAG[r.corridor]} {r.corridor}/USD</span>
+              <b>{r.fiatPerUsd ? fmt(r.fiatPerUsd, 2) : "…"}</b>
+            </div>
+          ))}
+          <small>{es ? "Tasas en vivo del oráculo Reflector" : "Live rates from the Reflector oracle"}</small>
+        </div>
+      </section>
+      <section className="pillars">
+        {pillars.map(([h, p], i) => (
+          <div key={h} className="card pillar">
+            <span className="num">0{i + 1}</span>
+            <h3>{h}</h3>
+            <p className="muted">{p}</p>
+          </div>
+        ))}
+      </section>
+      <section className="built">
+        <span className="muted small">{es ? "Construido con" : "Built with"}</span>
+        <div>
+          {["Soroban", "Trustless Work", "Reflector", "Blend", "Circle USDC", "Stellar Wallets Kit", "DeFindex"].map((x) => (
+            <span key={x} className="built-item">{x}</span>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+type TabKey = "swap" | "dashboard" | "developers" | "docs" | "profile" | "settings";
+const TAB_LABEL: Record<Lang, Record<TabKey, string>> = {
+  en: { swap: "Swap", dashboard: "Dashboard", developers: "API keys", docs: "Docs", profile: "Profile", settings: "Settings" },
+  es: { swap: "Cambiar", dashboard: "Dashboard", developers: "API keys", docs: "Docs", profile: "Perfil", settings: "Configuración" },
+};
+const HEAD: Record<Lang, Record<TabKey, [string, string]>> = {
+  en: {
+    swap: ["Quote and execute an order", "Stellar testnet. Rates come from Reflector and every step leaves a verifiable transaction."],
+    dashboard: ["Pool and network state", "Read from the router contract, Blend and Stellar RPC."],
+    developers: ["API keys", "One key per app. The secret is shown once and stored only as a hash."],
+    docs: ["API reference", "The same calls this interface makes."],
+    profile: ["Your account", "Wallet, balances, keys and the orders this account has run."],
+    settings: ["Settings", "Language, appearance, network and session."],
+  },
+  es: {
+    swap: ["Cotizar y ejecutar una orden", "Stellar testnet. Las tasas vienen de Reflector y cada paso deja una transacción verificable."],
+    dashboard: ["Estado del pool y de la red", "Leído del contrato router, de Blend y de Stellar RPC."],
+    developers: ["API keys", "Una key por app. El secreto se muestra una vez y se guarda solo su hash."],
+    docs: ["Referencia de la API", "Las mismas llamadas que usa esta interfaz."],
+    profile: ["Tu cuenta", "Wallet, saldos, keys y las órdenes que ha ejecutado esta cuenta."],
+    settings: ["Configuración", "Idioma, apariencia, red y sesión."],
+  },
+};
+
+function Profile({ lang, address, onKeys }: { lang: Lang; address: string; onKeys: () => void }) {
+  const es = lang === "es";
+  const [ws, setWs] = useState<WalletStatus | null>(null);
+  const [keys, setKeys] = useState<KeyRow[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  useEffect(() => {
+    api.wallet(address).then(setWs).catch(() => {});
+    api.keys().then((k) => setKeys(k.keys)).catch(() => {});
+    api.orders().then((o) => setOrders(o.filter((x) => x.user === address))).catch(() => {});
+  }, [address]);
+  const active = keys.filter((k) => !k.revokedAt);
+  const volume = orders.filter((o) => o.status === "completed").reduce((a, o) => a + o.usdc, 0);
+  return (
+    <div className="profile">
+      <section className="card profile-head">
+        <div className="avatar">{address.slice(1, 3)}</div>
+        <div>
+          <div className="mono">{address}</div>
+          <a className="btn-link small" href={`https://stellar.expert/explorer/testnet/account/${address}`} target="_blank" rel="noreferrer">
+            {es ? "Ver en Stellar Expert" : "View on Stellar Expert"} ↗
+          </a>
+        </div>
+      </section>
+      <div className="ptiles">
+        <div className="card ptile"><span>USDC</span><b>{ws ? fmt(ws.usdc) : "…"}</b></div>
+        <div className="card ptile"><span>{es ? "Órdenes" : "Orders"}</span><b>{orders.length}</b></div>
+        <div className="card ptile"><span>{es ? "Volumen completado" : "Completed volume"}</span><b>{fmt(volume)} USDC</b></div>
+        <div className="card ptile"><span>API keys</span><b>{active.length}</b><button className="btn-link small" onClick={onKeys}>{es ? "Gestionar" : "Manage"} →</button></div>
+      </div>
+      <section className="card">
+        <div className="sec-head"><h3>{es ? "Tus órdenes" : "Your orders"}</h3></div>
+        {orders.length ? (
+          <table className="tbl">
+            <thead><tr><th>ID</th><th>{es ? "Corredor" : "Corridor"}</th><th>{es ? "Tipo" : "Side"}</th><th>USDC</th><th>{es ? "Ruta" : "Route"}</th><th>{es ? "Estado" : "Status"}</th></tr></thead>
+            <tbody>
+              {orders.map((o) => (
+                <tr key={o.id}>
+                  <td className="mono small">{o.id}</td>
+                  <td>{FLAG[o.corridor]} {o.corridor}</td>
+                  <td>{o.side === "onramp" ? (es ? "Compra" : "Buy") : (es ? "Venta" : "Sell")}</td>
+                  <td className="mono">{fmt(o.usdc)}</td>
+                  <td className="small">{o.route.providerName}</td>
+                  <td><span className={`pill ${o.status}`}>{o.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted small">{es ? "Esta cuenta aún no ha ejecutado órdenes. Hazlo desde Cambiar." : "No orders from this account yet. Run one from Swap."}</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Settings(p: {
+  lang: Lang; setLang: (l: Lang) => void; theme: "light" | "dark"; setTheme: (t: "light" | "dark") => void; router?: string; onSignOut: () => void;
+}) {
+  const es = p.lang === "es";
+  const Row = ({ k, d, children }: { k: string; d: string; children: React.ReactNode }) => (
+    <div className="set-row">
+      <div><b>{k}</b><p className="muted small">{d}</p></div>
+      <div>{children}</div>
+    </div>
+  );
+  return (
+    <section className="card settings-page">
+      <Row k={es ? "Idioma" : "Language"} d={es ? "Interfaz y textos de las rutas." : "Interface and route explanations."}>
+        <div className="seg sm">
+          {(["es", "en"] as const).map((l) => (
+            <button key={l} className={p.lang === l ? "on" : ""} onClick={() => p.setLang(l)}>{l === "es" ? "Español" : "English"}</button>
+          ))}
+        </div>
+      </Row>
+      <Row k={es ? "Apariencia" : "Appearance"} d={es ? "Paleta clara u oscura de Truway." : "Truway light or dark palette."}>
+        <div className="seg sm">
+          {(["light", "dark"] as const).map((m) => (
+            <button key={m} className={p.theme === m ? "on" : ""} onClick={() => p.setTheme(m)}>{m === "light" ? (es ? "Claro" : "Light") : (es ? "Oscuro" : "Dark")}</button>
+          ))}
+        </div>
+      </Row>
+      <Row k={es ? "Red" : "Network"} d={es ? "Contratos resueltos desde deployments.json." : "Contracts resolved from deployments.json."}>
+        <span className="mono small">Stellar testnet</span>
+      </Row>
+      <Row k="API" d={es ? "Base de todas las llamadas." : "Base for every call."}>
+        <span className="mono small">{API}</span>
+      </Row>
+      <Row k="Router" d={es ? "Contrato Soroban de Confluence." : "Confluence Soroban contract."}>
+        {p.router ? <a className="mono small btn-link" href={`https://stellar.expert/explorer/testnet/contract/${p.router}`} target="_blank" rel="noreferrer">{short(p.router)} ↗</a> : "…"}
+      </Row>
+      <Row k={es ? "Sesión" : "Session"} d={es ? "Firmada con tu wallet; dura 12 horas." : "Signed with your wallet; lasts 12 hours."}>
+        <button className="btn-ghost" onClick={p.onSignOut}>{es ? "Cerrar sesión" : "Sign out"}</button>
+      </Row>
+    </section>
+  );
+}
+
+// Animates the number inside a formatted string when it changes.
+function CountUp({ text }: { text: string }) {
+  const m = text.match(/^([\d,]+(?:\.\d+)?)(.*)$/);
+  const target = m ? Number(m[1].replace(/,/g, "")) : NaN;
+  const dec = m && m[1].includes(".") ? m[1].split(".")[1].length : 0;
+  const [v, setV] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (isNaN(target)) return;
+    const start = performance.now(), a = from.current;
+    let raf = 0;
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - start) / 900);
+      const e = 1 - Math.pow(1 - k, 3);
+      setV(a + (target - a) * e);
+      if (k < 1) raf = requestAnimationFrame(tick);
+      else from.current = target;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  if (isNaN(target)) return <>{text}</>;
+  return <>{v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}{m![2]}</>;
+}
+
+function PoolMix({ pool, lang }: { pool: Pool; lang: Lang }) {
+  const es = lang === "es";
+  const total = Math.max(1, pool.liquidity + pool.outstanding + pool.bonds);
+  const parts = [
+    { k: es ? "Liquidez disponible" : "Available liquidity", v: pool.liquidity, c: "var(--accent)" },
+    { k: es ? "Prestado a agentes" : "Lent to agents", v: pool.outstanding, c: "var(--brass)" },
+    { k: es ? "Bonos que respaldan el crédito" : "Bonds backing credit", v: pool.bonds, c: "color-mix(in srgb, var(--ink) 35%, transparent)" },
+  ];
+  const util = (pool.outstanding / Math.max(1, pool.totalAssets)) * 100;
+  const coverage = pool.outstanding ? pool.bonds / pool.outstanding : null;
+  return (
+    <div className="card mix rise">
+      <div className="sec-head">
+        <h3>{es ? "Composición del pool" : "Pool composition"}</h3>
+        <span className="live"><i />{es ? "en vivo · cada 10 s" : "live · every 10 s"}</span>
+      </div>
+      <div className="mix-bar">
+        {parts.map((p) => (
+          <i key={p.k} style={{ width: `${(p.v / total) * 100}%`, background: p.c }} title={`${p.k}: ${fmt(p.v)} USDC`} />
+        ))}
+      </div>
+      <div className="mix-legend">
+        {parts.map((p) => (
+          <span key={p.k}><i style={{ background: p.c }} />{p.k} <b>{fmt(p.v)}</b></span>
+        ))}
+      </div>
+      <div className="mix-kpis">
+        <div><span>{es ? "Utilización" : "Utilization"}</span><b>{util.toFixed(1)}%</b><div className="gauge"><i style={{ width: `${Math.min(100, util)}%` }} /></div></div>
+        <div><span>{es ? "Rendimiento de la cuota" : "Share return"}</span><b>+{((pool.shareValue - 1) * 100).toFixed(3)}%</b><div className="gauge"><i style={{ width: `${Math.min(100, (pool.shareValue - 1) * 2000)}%` }} /></div></div>
+        <div><span>{es ? "Cobertura de bonos" : "Bond coverage"}</span><b>{coverage === null ? "∞" : `${coverage.toFixed(1)}×`}</b><div className="gauge"><i style={{ width: "100%" }} /></div></div>
+      </div>
+    </div>
+  );
+}
+
+function ActivityChart({ lang }: { lang: Lang }) {
+  const es = lang === "es";
+  const a = useLoad(api.activity, 15000);
+  const ev = a?.events ?? [];
+  const now = Date.now();
+  const N = 24, span = 60 * 60 * 1000;
+  const buckets = Array.from({ length: N }, (_, i) => ({ t: now - (N - i) * span, n: 0 }));
+  for (const e of ev) {
+    const k = Math.floor((new Date(e.at).getTime() - (now - N * span)) / span);
+    if (k >= 0 && k < N) buckets[k].n++;
+  }
+  const max = Math.max(1, ...buckets.map((b) => b.n));
+  const kinds = new Map<string, number>();
+  for (const e of ev) kinds.set(e.event, (kinds.get(e.event) ?? 0) + 1);
+  const lastHour = buckets[N - 1].n;
+  return (
+    <div className="card act rise">
+      <div className="act-head">
+        <div className="act-kpi"><span>{es ? "Transacciones del router" : "Router transactions"}</span><b><CountUp text={String(ev.length)} /></b><small>{es ? "últimas 24 h" : "last 24 h"}</small></div>
+        <div className="act-kpi"><span>{es ? "Última hora" : "Last hour"}</span><b><CountUp text={String(lastHour)} /></b><small>tx</small></div>
+        <div className="act-kpi"><span>{es ? "Tipos de evento" : "Event types"}</span><b>{kinds.size}</b><small>{[...kinds.keys()].slice(0, 3).join(" · ")}</small></div>
+        <div className="act-kpi"><span>{es ? "Último ledger" : "Latest ledger"}</span><b className="mono">{a ? a.latestLedger.toLocaleString("en-US") : "…"}</b><span className="live"><i />{es ? "en vivo" : "live"}</span></div>
+      </div>
+      <div className="act-bars">
+        {buckets.map((b, i) => (
+          <div key={i} className="act-col" title={`${new Date(b.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${b.n} tx`}>
+            <i style={{ height: `${Math.max(3, (b.n / max) * 100)}%`, animationDelay: `${i * 25}ms` }} className={b.n ? "" : "zero"} />
+          </div>
+        ))}
+      </div>
+      <div className="act-axis muted small"><span>-24 h</span><span>-12 h</span><span>{es ? "ahora" : "now"}</span></div>
+    </div>
+  );
+}
+
 function Logo() {
   // "Arco partido" mark by Jairo Amaya.
   return (
@@ -428,40 +826,69 @@ function Swap({ t, lang, signedIn }: { t: Strings; lang: Lang; signedIn: string 
             {quote?.best && <p className="muted small why">{explain(quote.best, lang)}</p>}
           </section>
         )}
+        {!order && <Charts lang={lang} corridor={corridor} usdc={usdc} quote={quote} />}
       </div>
       <section className="card swap">
-        <div className="seg">
-          <button className={side === "onramp" ? "on" : ""} onClick={() => setSide("onramp")}>
-            {t.cashIn}
-          </button>
-          <button className={side === "offramp" ? "on" : ""} onClick={() => setSide("offramp")}>
-            {t.cashOut}
-          </button>
+        <div className="swap-top">
+          <b>{side === "onramp" ? t.cashIn : t.cashOut}</b>
+          <span className="muted small">{side === "onramp" ? t.cashInHint : t.cashOutHint}</span>
         </div>
-        <p className="hint">{side === "onramp" ? t.cashInHint : t.cashOutHint}</p>
-
-        <div className="chips">
-          {CORRIDORS.map((x) => (
-            <button key={x.code} className={corridor === x.code ? "chip on" : "chip"} onClick={() => setCorridor(x.code)}>
-              {x.code}
-            </button>
-          ))}
-        </div>
-
-        <label className="field">
-          <span>{t.amount}</span>
-          <div className="amount">
-            <input type="number" min={1} value={usdc} onChange={(e) => setUsdc(Number(e.target.value))} />
-            <b>USDC</b>
-          </div>
-        </label>
-
-        <div className={loading ? "result loading" : "result"}>
-          <span>{side === "onramp" ? t.youPay : t.youReceive}</span>
-          <strong>
-            {best ? fmt(best.fiat) : "—"} <small>{corridor}</small>
-          </strong>
-          <em>{c.name[lang]}</em>
+        <div className="tok-stack">
+          {side === "onramp" ? (
+            <div className="tok-box">
+              <span className="tok-label">{(side as Side) === "onramp" ? t.youPay : t.youReceive}</span>
+              <div className="tok-row">
+                <strong className={loading ? "tok-amt loading" : "tok-amt"}>{best ? fmt(best.fiat) : "0.00"}</strong>
+                <label className="tok-pick">
+                  <span>{FLAG[corridor]}</span>
+                  <select value={corridor} onChange={(e) => setCorridor(e.target.value as Corridor)}>
+                    {CORRIDORS.map((x) => (
+                      <option key={x.code} value={x.code}>{x.code}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <span className="tok-sub">{c.name[lang]}</span>
+            </div>
+          ) : (
+            <div className="tok-box">
+              <span className="tok-label">{(side as Side) === "onramp" ? t.youReceive : (lang === "es" ? "Envías" : "You send")}</span>
+              <div className="tok-row">
+                <input className="tok-amt" type="number" min={1} value={usdc} onChange={(e) => setUsdc(Number(e.target.value))} />
+                <span className="tok-pick fixed"><i className="usdc-dot">$</i>USDC</span>
+              </div>
+              <span className="tok-sub">{ws && !demo ? `${lang === "es" ? "Saldo" : "Balance"} ${fmt(ws.usdc)} USDC` : "Circle USDC · Stellar"}</span>
+            </div>
+          )}
+          <button className="flip" aria-label="flip" onClick={() => setSide(side === "onramp" ? "offramp" : "onramp")}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 4v16M7 20l-4-4M7 20l4-4M17 20V4M17 4l-4 4M17 4l4 4" /></svg>
+          </button>
+          {side === "onramp" ? (
+            <div className="tok-box">
+              <span className="tok-label">{(side as Side) === "onramp" ? t.youReceive : (lang === "es" ? "Envías" : "You send")}</span>
+              <div className="tok-row">
+                <input className="tok-amt" type="number" min={1} value={usdc} onChange={(e) => setUsdc(Number(e.target.value))} />
+                <span className="tok-pick fixed"><i className="usdc-dot">$</i>USDC</span>
+              </div>
+              <span className="tok-sub">{ws && !demo ? `${lang === "es" ? "Saldo" : "Balance"} ${fmt(ws.usdc)} USDC` : "Circle USDC · Stellar"}</span>
+            </div>
+          ) : (
+            <div className="tok-box">
+              <span className="tok-label">{(side as Side) === "onramp" ? t.youPay : t.youReceive}</span>
+              <div className="tok-row">
+                <strong className={loading ? "tok-amt loading" : "tok-amt"}>{best ? fmt(best.fiat) : "0.00"}</strong>
+                <label className="tok-pick">
+                  <span>{FLAG[corridor]}</span>
+                  <select value={corridor} onChange={(e) => setCorridor(e.target.value as Corridor)}>
+                    {CORRIDORS.map((x) => (
+                      <option key={x.code} value={x.code}>{x.code}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <span className="tok-sub">{c.name[lang]}</span>
+            </div>
+          )}
         </div>
 
         {quote && (
@@ -814,13 +1241,15 @@ function Dashboard({ t, lang, info }: { t: Strings; lang: Lang; info: { router: 
           )}
         </div>
         <div className="tiles">
-          {tiles.map(([k, v]) => (
-            <div key={k} className="tile">
+          {tiles.map(([k, v], i) => (
+            <div key={k} className="tile rise" style={{ animationDelay: `${i * 60}ms` }}>
               <span>{k}</span>
-              <b>{v}</b>
+              <b><CountUp text={v} /></b>
             </div>
           ))}
         </div>
+        {pool && <PoolMix pool={pool} lang={lang} />}
+        <ActivityChart lang={lang} />
       </section>
 
       <section className="card">
@@ -1068,7 +1497,6 @@ function Developers({ lang, info }: { lang: Lang; info: { router: string } | nul
   return (
     <div className="docs">
       <aside className="docs-nav">
-        <a href="#keys">API keys</a>
         <a href="#auth">{es ? "Autenticación" : "Authentication"}</a>
         <div className="docs-sec">{es ? "Endpoints" : "Endpoints"}</div>
         {docs.map((d) => (
@@ -1078,7 +1506,6 @@ function Developers({ lang, info }: { lang: Lang; info: { router: string } | nul
         ))}
       </aside>
       <div className="docs-main">
-        <KeysManager lang={lang} />
         <section className="card doc" id="auth">
           <div className="doc-l">
             <h2>{es ? "Autenticación" : "Authentication"}</h2>
