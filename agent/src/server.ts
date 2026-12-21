@@ -5,7 +5,7 @@ import { quote, runs, startOrder, submitSignature } from "./router.ts";
 import { yieldSources } from "./yield.ts";
 import * as wallet from "./wallet.ts";
 import { StrKey } from "@stellar/stellar-sdk";
-import { referenceRate } from "./reflector.ts";
+import { rateHistory, referenceRate } from "./reflector.ts";
 import * as chain from "./chain.ts";
 import { twEnabled } from "./tw.ts";
 import * as blend from "./blend.ts";
@@ -87,6 +87,11 @@ const server = createServer(async (req, res) => {
           { name: "Trustless Work", id: "single-release escrow per order", network: "testnet", role: "P2P escrow" },
         ],
       });
+    }
+    if (req.method === "GET" && path === "/reference/history") {
+      const c = (url.searchParams.get("corridor") ?? "VES").toUpperCase() as Corridor;
+      if (!CORRIDORS.includes(c)) return send(res, 400, { error: "unknown corridor" });
+      return send(res, 200, { corridor: c, points: await rateHistory(c, 24) });
     }
     if (req.method === "GET" && path === "/reference") {
       const refs = await Promise.all(CORRIDORS.map((c) => referenceRate(c)));

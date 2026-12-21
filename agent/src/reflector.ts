@@ -58,3 +58,18 @@ export async function referenceRate(corridor: Corridor): Promise<Reference> {
   cache.set(corridor, { at: Date.now(), ref });
   return ref;
 }
+
+/** Last `records` Reflector prices for a corridor, oldest first, as fiat per USD. */
+export async function rateHistory(corridor: Corridor, records = 24) {
+  const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Other"), nativeToScVal(corridor, { type: "symbol" })]);
+  const decimals = await read("decimals");
+  // The oracle keeps a limited window; ask for fewer records until it answers.
+  let rows: unknown = null;
+  for (const n of [records, 16, 12, 8, 5]) {
+    rows = await read("prices", asset, nativeToScVal(n, { type: "u32" }));
+    if (rows) break;
+  }
+  return ((rows ?? []) as { price: bigint; timestamp: bigint }[])
+    .map((r) => ({ t: Number(r.timestamp), fiatPerUsd: 1 / (Number(r.price) / 10 ** Number(decimals)) }))
+    .sort((a, b) => a.t - b.t);
+}

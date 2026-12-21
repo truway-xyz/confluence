@@ -14,6 +14,7 @@ const fmt = (n: number, d = 2) => n.toLocaleString(undefined, { minimumFractionD
 const short = (a?: string) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : "");
 
 export default function App() {
+  const [entered, setEntered] = useState(false);
   const [lang, setLang] = useState<Lang>(() => (navigator.language.startsWith("es") ? "es" : "en"));
   const t = STRINGS[lang];
   const [tab, setTab] = useState<"swap" | "dashboard" | "developers">("swap");
@@ -90,7 +91,11 @@ export default function App() {
       </header>
 
       {!sess ? (
-        <SignIn lang={lang} onSession={(x) => { store.set(x); setSess(x); }} />
+        entered ? (
+          <SignIn lang={lang} onSession={(x) => { store.set(x); setSess(x); }} />
+        ) : (
+          <Landing lang={lang} onEnter={() => setEntered(true)} />
+        )
       ) : (
       <>
       <div className="page-head">
@@ -289,6 +294,169 @@ function SvcIcon({ id, name }: { id?: string; name: string }) {
 
 
 
+const FLAG: Record<Corridor, string> = { VES: "🇻🇪", COP: "🇨🇴", CLP: "🇨🇱", BRL: "🇧🇷" };
+
+function Charts({ lang, corridor, usdc, quote }: { lang: Lang; corridor: Corridor; usdc: number; quote: Quote | null }) {
+  const es = lang === "es";
+  const [hist, setHist] = useState<{ t: number; fiatPerUsd: number }[]>([]);
+  const [pool, setPool] = useState<Pool | null>(null);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  useEffect(() => {
+    api.history(corridor).then((h) => setHist(h.points)).catch(() => setHist([]));
+  }, [corridor]);
+  useEffect(() => {
+    api.pool().then(setPool).catch(() => {});
+    api.agents().then(setAgents).catch(() => {});
+  }, [corridor, usdc]);
+
+  // Rate over time
+  const W = 520, H = 120;
+  const ys = hist.map((p) => p.fiatPerUsd);
+  const lo = Math.min(...ys), hi = Math.max(...ys);
+  const pts = hist.map((p, i) => [(i / Math.max(1, hist.length - 1)) * W, H - 8 - ((p.fiatPerUsd - lo) / (hi - lo || 1)) * (H - 24)]);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+  const change = ys.length > 1 ? ((ys[ys.length - 1] - ys[0]) / ys[0]) * 100 : 0;
+
+  // Cost by route
+  const routes = quote?.routes ?? [];
+  const maxCost = Math.max(1, ...routes.map((r) => r.costPct));
+  const winner = routes.find((r) => r.available);
+
+  // Liquidity for this corridor
+  const a = agents.find((x) => x.corridor === corridor);
+  const liq = [
+    { k: es ? "Pool de tesorerías" : "Treasury pool", v: pool?.liquidity ?? 0 },
+    { k: es ? "Inventario del agente" : "Agent inventory", v: a?.inventoryUsdc ?? 0 },
+    { k: es ? "Crédito del agente" : "Agent credit line", v: a?.onchain?.creditAvailable ?? 0 },
+  ];
+  const maxLiq = Math.max(usdc, ...liq.map((x) => x.v), 1);
+
+  return (
+    <div className="charts">
+      <section className="card chart">
+        <div className="sec-head">
+          <h3>{es ? `Tasa ${corridor}/USD` : `${corridor}/USD rate`}</h3>
+          {ys.length > 1 && (
+            <span className={change >= 0 ? "delta up" : "delta down"}>
+              {fmt(ys[ys.length - 1], 2)} · {change >= 0 ? "+" : ""}{change.toFixed(2)}%
+            </span>
+          )}
+        </div>
+        {hist.length > 1 ? (
+          <svg viewBox={`0 0 ${W} ${H}`} className="spark" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="sg" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stopColor="var(--accent)" stopOpacity="0.22" />
+                <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <path d={`${line} L${W},${H} L0,${H} Z`} fill="url(#sg)" />
+            <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          </svg>
+        ) : (
+          <div className="spark-empty" />
+        )}
+        <div className="chart-foot muted small">
+          <span>Reflector · {hist.length} {es ? "lecturas" : "records"}</span>
+          {hist.length > 1 && <span>{new Date(hist[0].t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} → {new Date(hist[hist.length - 1].t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>}
+        </div>
+      </section>
+
+      <div className="chart-pair">
+        <section className="card chart">
+          <h3>{es ? "Costo total por ruta" : "All-in cost by route"}</h3>
+          <div className="bars">
+            {routes.map((r, i) => (
+              <div key={i} className={r === winner ? "bar win" : r.available ? "bar" : "bar off"}>
+                <span>{r.providerName.split(" · ")[0]}</span>
+                <div><i style={{ width: `${(r.costPct / maxCost) * 100}%` }} /></div>
+                <b>{fmt(r.costPct, 2)}%</b>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="card chart">
+          <h3>{es ? `Liquidez para ${fmt(usdc, 0)} USDC` : `Liquidity for ${fmt(usdc, 0)} USDC`}</h3>
+          <div className="bars">
+            {liq.map((x) => (
+              <div key={x.k} className={x.v >= usdc ? "bar win" : "bar"}>
+                <span>{x.k}</span>
+                <div>
+                  <i style={{ width: `${(x.v / maxLiq) * 100}%` }} />
+                  <em style={{ left: `${(usdc / maxLiq) * 100}%` }} />
+                </div>
+                <b>{fmt(x.v, 0)}</b>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Landing({ lang, onEnter }: { lang: Lang; onEnter: () => void }) {
+  const es = lang === "es";
+  const [refs, setRefs] = useState<{ corridor: Corridor; fiatPerUsd: number }[]>([]);
+  useEffect(() => {
+    api.references().then(setRefs).catch(() => {});
+  }, []);
+  const pillars = es
+    ? [
+        ["Un pool de liquidez", "Las tesorerías depositan USDC una vez. El pool presta crédito a agentes P2P con bono y gana una comisión por orden; lo ocioso rinde en Blend."],
+        ["Una API para cualquier app", "Una billetera, una remesadora o un programa de ayudas cotiza y ejecuta con una sola llamada y una API key propia."],
+        ["Un agente que elige la ruta", "Compara agentes P2P y rampas existentes contra la tasa de Reflector y ejecuta la más barata con escrow de Trustless Work."],
+      ]
+    : [
+        ["One liquidity pool", "Treasuries deposit USDC once. The pool extends credit to bonded P2P agents and earns a fee per order; idle funds earn in Blend."],
+        ["One API for any app", "A wallet, a remittance app or an aid program quotes and executes with one call and its own API key."],
+        ["One agent picks the route", "It scores P2P agents and existing ramps against the Reflector rate and runs the cheapest with a Trustless Work escrow."],
+      ];
+  return (
+    <div className="landing">
+      <section className="hero">
+        <span className="eyebrow">Stellar · Soroban · USDC</span>
+        <h1>{es ? "Entra y sal de dólares digitales en Latinoamérica, por la ruta más barata." : "Cash in and out of digital dollars across Latin America, on the cheapest route."}</h1>
+        <p className="lead">
+          {es
+            ? "Confluence une la liquidez de tesorerías, agentes P2P y rampas existentes en Venezuela, Colombia, Chile y Brasil, detrás de una sola API."
+            : "Confluence pools liquidity from treasuries, P2P agents and existing ramps in Venezuela, Colombia, Chile and Brazil behind one API."}
+        </p>
+        <div className="hero-cta">
+          <button className="primary" onClick={onEnter}>{es ? "Abrir la app" : "Launch app"}</button>
+          <a className="btn-ghost" href="https://github.com/truway-xyz/truway-bridge" target="_blank" rel="noreferrer">GitHub</a>
+        </div>
+        <div className="ticker">
+          {(refs.length ? refs : CORRIDORS.map((c) => ({ corridor: c.code, fiatPerUsd: 0 }))).map((r) => (
+            <div key={r.corridor}>
+              <span>{FLAG[r.corridor]} {r.corridor}/USD</span>
+              <b>{r.fiatPerUsd ? fmt(r.fiatPerUsd, 2) : "…"}</b>
+            </div>
+          ))}
+          <small>{es ? "Tasas en vivo del oráculo Reflector" : "Live rates from the Reflector oracle"}</small>
+        </div>
+      </section>
+      <section className="pillars">
+        {pillars.map(([h, p], i) => (
+          <div key={h} className="card pillar">
+            <span className="num">0{i + 1}</span>
+            <h3>{h}</h3>
+            <p className="muted">{p}</p>
+          </div>
+        ))}
+      </section>
+      <section className="built">
+        <span className="muted small">{es ? "Construido con" : "Built with"}</span>
+        <div>
+          {["Soroban", "Trustless Work", "Reflector", "Blend", "Circle USDC", "Stellar Wallets Kit", "DeFindex"].map((x) => (
+            <span key={x} className="built-item">{x}</span>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function Logo() {
   // "Arco partido" mark by Jairo Amaya.
   return (
@@ -428,40 +596,69 @@ function Swap({ t, lang, signedIn }: { t: Strings; lang: Lang; signedIn: string 
             {quote?.best && <p className="muted small why">{explain(quote.best, lang)}</p>}
           </section>
         )}
+        {!order && <Charts lang={lang} corridor={corridor} usdc={usdc} quote={quote} />}
       </div>
       <section className="card swap">
-        <div className="seg">
-          <button className={side === "onramp" ? "on" : ""} onClick={() => setSide("onramp")}>
-            {t.cashIn}
-          </button>
-          <button className={side === "offramp" ? "on" : ""} onClick={() => setSide("offramp")}>
-            {t.cashOut}
-          </button>
+        <div className="swap-top">
+          <b>{side === "onramp" ? t.cashIn : t.cashOut}</b>
+          <span className="muted small">{side === "onramp" ? t.cashInHint : t.cashOutHint}</span>
         </div>
-        <p className="hint">{side === "onramp" ? t.cashInHint : t.cashOutHint}</p>
-
-        <div className="chips">
-          {CORRIDORS.map((x) => (
-            <button key={x.code} className={corridor === x.code ? "chip on" : "chip"} onClick={() => setCorridor(x.code)}>
-              {x.code}
-            </button>
-          ))}
-        </div>
-
-        <label className="field">
-          <span>{t.amount}</span>
-          <div className="amount">
-            <input type="number" min={1} value={usdc} onChange={(e) => setUsdc(Number(e.target.value))} />
-            <b>USDC</b>
-          </div>
-        </label>
-
-        <div className={loading ? "result loading" : "result"}>
-          <span>{side === "onramp" ? t.youPay : t.youReceive}</span>
-          <strong>
-            {best ? fmt(best.fiat) : "—"} <small>{corridor}</small>
-          </strong>
-          <em>{c.name[lang]}</em>
+        <div className="tok-stack">
+          {side === "onramp" ? (
+            <div className="tok-box">
+              <span className="tok-label">{(side as Side) === "onramp" ? t.youPay : t.youReceive}</span>
+              <div className="tok-row">
+                <strong className={loading ? "tok-amt loading" : "tok-amt"}>{best ? fmt(best.fiat) : "0.00"}</strong>
+                <label className="tok-pick">
+                  <span>{FLAG[corridor]}</span>
+                  <select value={corridor} onChange={(e) => setCorridor(e.target.value as Corridor)}>
+                    {CORRIDORS.map((x) => (
+                      <option key={x.code} value={x.code}>{x.code}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <span className="tok-sub">{c.name[lang]}</span>
+            </div>
+          ) : (
+            <div className="tok-box">
+              <span className="tok-label">{(side as Side) === "onramp" ? t.youReceive : (lang === "es" ? "Envías" : "You send")}</span>
+              <div className="tok-row">
+                <input className="tok-amt" type="number" min={1} value={usdc} onChange={(e) => setUsdc(Number(e.target.value))} />
+                <span className="tok-pick fixed"><i className="usdc-dot">$</i>USDC</span>
+              </div>
+              <span className="tok-sub">{ws && !demo ? `${lang === "es" ? "Saldo" : "Balance"} ${fmt(ws.usdc)} USDC` : "Circle USDC · Stellar"}</span>
+            </div>
+          )}
+          <button className="flip" aria-label="flip" onClick={() => setSide(side === "onramp" ? "offramp" : "onramp")}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 4v16M7 20l-4-4M7 20l4-4M17 20V4M17 4l-4 4M17 4l4 4" /></svg>
+          </button>
+          {side === "onramp" ? (
+            <div className="tok-box">
+              <span className="tok-label">{(side as Side) === "onramp" ? t.youReceive : (lang === "es" ? "Envías" : "You send")}</span>
+              <div className="tok-row">
+                <input className="tok-amt" type="number" min={1} value={usdc} onChange={(e) => setUsdc(Number(e.target.value))} />
+                <span className="tok-pick fixed"><i className="usdc-dot">$</i>USDC</span>
+              </div>
+              <span className="tok-sub">{ws && !demo ? `${lang === "es" ? "Saldo" : "Balance"} ${fmt(ws.usdc)} USDC` : "Circle USDC · Stellar"}</span>
+            </div>
+          ) : (
+            <div className="tok-box">
+              <span className="tok-label">{(side as Side) === "onramp" ? t.youPay : t.youReceive}</span>
+              <div className="tok-row">
+                <strong className={loading ? "tok-amt loading" : "tok-amt"}>{best ? fmt(best.fiat) : "0.00"}</strong>
+                <label className="tok-pick">
+                  <span>{FLAG[corridor]}</span>
+                  <select value={corridor} onChange={(e) => setCorridor(e.target.value as Corridor)}>
+                    {CORRIDORS.map((x) => (
+                      <option key={x.code} value={x.code}>{x.code}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <span className="tok-sub">{c.name[lang]}</span>
+            </div>
+          )}
         </div>
 
         {quote && (
